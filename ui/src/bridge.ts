@@ -9,6 +9,7 @@ export interface TabInfo {
   title: string;
   url: string;
   active: boolean;
+  safe: boolean;   // true : l'onglet affiche la vue sûre (safe-engine).
 }
 
 export interface SearchEngineInfo {
@@ -25,10 +26,14 @@ export interface UiState {
 export const EMPTY_STATE: UiState = { tabs: [], searchEngine: "", searchEngines: [] };
 
 // Messages envoyés par le core.
+export type SafeStatus = "idle" | "loading" | "ready" | "error";
+
 export type CoreEvent =
   | { type: "state"; state: UiState }
   | { type: "focus_address" }
-  | { type: "palette_open" };
+  | { type: "palette_open" }
+  | { type: "safe_frame"; seq: number }                         // Nouvelle image prête.
+  | { type: "safe_status"; status: SafeStatus; message: string }; // État de la vue sûre.
 
 // Commandes envoyées au core (liste blanche, identique côté C++).
 export type Command =
@@ -45,9 +50,14 @@ export type Command =
   | { cmd: "focus_address" }
   | { cmd: "palette_close" }     // Échap : cache la palette, focus sur la page.
   | { cmd: "palette_dismiss" }   // Clic ailleurs : cache la palette seulement.
-  | { cmd: "quit" };
+  | { cmd: "toggle_safe_view" }  // Bouclier : vue normale <-> vue sûre.
+  | { cmd: "quit" }
+  // Réservées à la page safe.html (le core refuse ailleurs).
+  | { cmd: "safe_viewport"; width: number; height: number; scale: number }
+  | { cmd: "safe_scroll"; delta: number }
+  | { cmd: "safe_click"; x: number; y: number };
 
-export type PageName = "toolbar" | "palette";
+export type PageName = "toolbar" | "palette" | "safe";
 
 interface QueryOptions {
   request: string;
@@ -89,7 +99,8 @@ function isTabInfo(value: unknown): value is TabInfo {
     typeof tab["id"] === "number" &&
     typeof tab["title"] === "string" &&
     typeof tab["url"] === "string" &&
-    typeof tab["active"] === "boolean"
+    typeof tab["active"] === "boolean" &&
+    typeof tab["safe"] === "boolean"
   );
 }
 
@@ -129,6 +140,22 @@ function parseEvent(text: string): CoreEvent | null {
       return { type: "focus_address" };
     case "palette_open":
       return { type: "palette_open" };
+    case "safe_frame": {
+      const seq = event["seq"];
+      if (typeof seq !== "number" || !Number.isInteger(seq) || seq < 0) {
+        return null;
+      }
+      return { type: "safe_frame", seq };
+    }
+    case "safe_status": {
+      const status = event["status"];
+      const message = event["message"];
+      if ((status !== "idle" && status !== "loading" && status !== "ready" && status !== "error") ||
+          typeof message !== "string") {
+        return null;
+      }
+      return { type: "safe_status", status, message };
+    }
     default:
       return null;
   }

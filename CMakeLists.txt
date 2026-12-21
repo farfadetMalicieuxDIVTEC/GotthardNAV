@@ -67,12 +67,14 @@ set(UI_TS_SOURCES
   ui/src/bridge.ts
   ui/src/commands.ts
   ui/src/palette.ts
+  ui/src/safe.ts
   ui/src/toolbar.ts
 )
 set(UI_JS_OUTPUTS
   "${UI_DIST}/bridge.js"
   "${UI_DIST}/commands.js"
   "${UI_DIST}/palette.js"
+  "${UI_DIST}/safe.js"
   "${UI_DIST}/toolbar.js"
 )
 add_custom_command(
@@ -88,10 +90,12 @@ add_custom_command(
 set(UI_EMBEDDED_FILES
   "toolbar.html|${UI_DIR}/toolbar.html"
   "palette.html|${UI_DIR}/palette.html"
+  "safe.html|${UI_DIR}/safe.html"
   "style.css|${UI_DIR}/style.css"
   "bridge.js|${UI_DIST}/bridge.js"
   "commands.js|${UI_DIST}/commands.js"
   "palette.js|${UI_DIST}/palette.js"
+  "safe.js|${UI_DIST}/safe.js"
   "toolbar.js|${UI_DIST}/toolbar.js"
 )
 set(UI_LIST_FILE "${CMAKE_CURRENT_BINARY_DIR}/ui_files.txt")
@@ -104,7 +108,7 @@ add_custom_command(
   COMMAND "${CMAKE_COMMAND}" -DLIST_FILE=${UI_LIST_FILE}
           -DOUTPUT=${UI_RESOURCES_CC}
           -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_ui.cmake"
-  DEPENDS ${UI_JS_OUTPUTS} ui/toolbar.html ui/palette.html ui/style.css
+  DEPENDS ${UI_JS_OUTPUTS} ui/toolbar.html ui/palette.html ui/safe.html ui/style.css
           cmake/embed_ui.cmake "${UI_LIST_FILE}"
   COMMENT "Intégration des fichiers de l'interface"
   VERBATIM)
@@ -126,6 +130,14 @@ set(GOTTHARD_SOURCES
   core/main_window.h
   core/paths.cc
   core/paths.h
+  core/safe_engine_host.cc
+  core/safe_engine_host.h
+  core/safe_engine_ipc.cc
+  core/safe_engine_ipc.h
+  core/safe_session.cc
+  core/safe_session.h
+  core/sandbox_launcher.cc
+  core/sandbox_launcher.h
   core/search_engines.cc
   core/search_engines.h
   core/settings.cc
@@ -155,6 +167,7 @@ target_link_libraries(gotthard
   shell32.lib  # SHGetKnownFolderPath, SHCreateDirectoryExW
   ole32.lib    # CoTaskMemFree
   crypt32.lib  # DPAPI (CryptProtectData) pour les réglages chiffrés
+  userenv.lib  # AppContainer (sandbox du safe-engine)
 )
 
 # Copie des binaires et ressources CEF à côté de gotthard.dll.
@@ -165,7 +178,29 @@ COPY_FILES(gotthard "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_
 COPY_SINGLE_FILE(gotthard "${CEF_BINARY_DIR_RELEASE}/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/gotthard.exe")
 
 # Droits nécessaires à la sandbox Windows (processus isolés « LPAC »).
+# Concerne aussi gotthard-safe.exe, lancé en LPAC (core/sandbox_launcher.cc).
 SET_LPAC_ACLS(gotthard)
+
+# --- safe-engine (Rust) ----------------------------------------------------
+# Compilé par cargo (dépendances figées dans safe-engine/Cargo.lock), puis
+# copié à côté de gotthard.exe. Voir docs/0003-safe-engine-sandbox.md.
+find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
+set(SAFE_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/safe-engine")
+set(SAFE_ENGINE_TARGET_DIR "${CMAKE_BINARY_DIR}/safe-engine-target")
+set(SAFE_ENGINE_OUT "${SAFE_ENGINE_TARGET_DIR}/$<IF:$<CONFIG:Debug>,debug,release>")
+add_custom_target(safe_engine ALL
+  COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${SAFE_ENGINE_TARGET_DIR}"
+          "${CARGO_EXECUTABLE}" build --locked --profile $<IF:$<CONFIG:Debug>,dev,release>
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+          "${SAFE_ENGINE_OUT}/gotthard-safe.exe" "${CEF_TARGET_OUT_DIR}/gotthard-safe.exe"
+  # Outil de test uniquement (tests/safe_engine_test.cc), jamais distribué.
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+          "${SAFE_ENGINE_OUT}/gotthard-sandbox-probe.exe" "${CEF_TARGET_OUT_DIR}/gotthard-sandbox-probe.exe"
+  WORKING_DIRECTORY "${SAFE_ENGINE_DIR}"
+  COMMENT "Compilation du safe-engine (Rust)"
+  VERBATIM
+)
+add_dependencies(gotthard safe_engine)
 
 # --- Tests ---------------------------------------------------------------
 # Tests du code C++ pur (sans CEF) : analyse de la barre d'adresse et URLs
@@ -180,3 +215,21 @@ add_executable(gotthard_tests
 target_include_directories(gotthard_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(gotthard_tests PRIVATE /W4 /WX /utf-8 /std:c++20 /EHsc)
 add_test(NAME address_input COMMAND gotthard_tests)
+
+# Safe-engine : tests Rust (format IPC...) et test de la sandbox (le moteur
+# et la sonde sont réellement lancés dans l'AppContainer).
+add_test(NAME safe_engine_rust
+  COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${SAFE_ENGINE_TARGET_DIR}"
+          "${CARGO_EXECUTABLE}" test --locked
+  WORKING_DIRECTORY "${SAFE_ENGINE_DIR}")
+add_executable(gotthard_safe_engine_test
+  tests/safe_engine_test.cc
+  core/safe_engine_ipc.cc
+  core/sandbox_launcher.cc
+)
+target_include_directories(gotthard_safe_engine_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(gotthard_safe_engine_test PRIVATE /W4 /WX /utf-8 /std:c++20 /EHsc)
+target_compile_definitions(gotthard_safe_engine_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(gotthard_safe_engine_test userenv.lib ws2_32.lib)
+add_dependencies(gotthard_safe_engine_test safe_engine gotthard)
+add_test(NAME safe_engine_sandbox COMMAND gotthard_safe_engine_test)

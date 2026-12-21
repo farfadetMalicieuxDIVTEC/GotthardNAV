@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <string>
 
 #include "include/cef_client.h"
@@ -13,6 +14,7 @@ inline constexpr char kUiScheme[] = "gotthard";
 inline constexpr char kUiOrigin[] = "gotthard://ui/";
 inline constexpr char kToolbarUrl[] = "gotthard://ui/toolbar.html";
 inline constexpr char kPaletteUrl[] = "gotthard://ui/palette.html";
+inline constexpr char kSafeUrl[] = "gotthard://ui/safe.html";
 
 // Fichier de l'interface intégré dans gotthard.dll à la compilation
 // (tableau généré par cmake/embed_ui.cmake).
@@ -39,5 +41,9 @@ void RegisterUiSchemeHandler();
 // les fichiers de l'interface. Une page web ne peut donc pas les charger.
 void AddUiClient(CefClient* client);
 void RemoveUiClient(CefClient* client);
+
+// Image de la vue sûre affichée (fichier BMP), servie à la page safe.html
+// sous gotthard://ui/safe-frame.bmp. nullptr : aucune image.
+void SetSafeFrame(std::shared_ptr<const std::string> bmp);
 
 }  // namespace gotthard

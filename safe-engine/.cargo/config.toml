@@ -1,0 +1,5 @@
+# Runtime C intégré à l'exécutable (pas de vcruntime140.dll à charger) :
+# le moteur ne charge que des DLL système signées par Microsoft, ce que la
+# sandbox exige (voir core/sandbox_launcher.cc).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

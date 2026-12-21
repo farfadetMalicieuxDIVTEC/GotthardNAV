@@ -116,6 +116,8 @@ subscribe("palette", (event) => {
       render();
       input.focus();
       break;
+    case "safe_frame":
+    case "safe_status":
     case "focus_address":
       break;
   }

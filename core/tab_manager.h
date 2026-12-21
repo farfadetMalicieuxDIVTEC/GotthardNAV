@@ -7,16 +7,24 @@
 #include "include/cef_client.h"
 #include "include/views/cef_browser_view.h"
 
+#include "core/safe_session.h"
+
 namespace gotthard {
 
-// Un onglet. Pour l'instant une seule vue Blink ; la vue Safe arrivera à
-// l'étape 6.
+// Un onglet : une vue Blink, et une vue sûre (safe-engine) créée à la
+// première bascule avec le bouton bouclier.
 struct Tab {
   int id = 0;                          // Identifiant gotthard (1, 2, 3, ...).
   int browser_id = 0;                  // Identifiant CEF, connu après création.
   CefRefPtr<CefBrowserView> view;      // Vue Blink de l'onglet.
-  std::string url;                     // Vide pour un nouvel onglet.
-  std::string title;                   // Titre de la page, peut être vide.
+  std::string url;                     // Adresse dans la vue Blink (vide : nouvel onglet).
+  std::string title;                   // Titre dans la vue Blink, peut être vide.
+  CefRefPtr<SafeSession> safe;         // Vue sûre, ou nullptr.
+  bool safe_active = false;            // true : la vue sûre est affichée.
+
+  // Adresse et titre de la vue affichée.
+  const std::string& shown_url() const { return safe_active && safe ? safe->url() : url; }
+  const std::string& shown_title() const { return safe_active && safe ? safe->title() : title; }
 };
 
 // Reçoit les changements d'onglets (implémenté par la fenêtre).
@@ -28,6 +36,10 @@ class TabManagerObserver {
   // Titre ou adresse modifiés.
   virtual void OnTabUpdated(const Tab& tab) = 0;
   virtual void OnActiveTabChanged(const Tab* previous, const Tab& active) = 0;
+  // L'onglet a basculé entre vue normale et vue sûre.
+  virtual void OnViewSwitched(const Tab& tab) = 0;
+  // Nouvelle image de la vue sûre de cet onglet.
+  virtual void OnSafeFrameReady(const Tab& tab) = 0;
   // Plus aucun onglet : la fenêtre doit se fermer.
   virtual void OnAllTabsClosed() = 0;
 
@@ -39,7 +51,7 @@ class TabManagerObserver {
 // l'UI (Views aujourd'hui, HTML à l'étape 3) ne fait qu'appeler ces méthodes
 // et réagir aux notifications de l'observateur.
 // Toutes les méthodes s'appellent sur le thread UI de CEF.
-class TabManager : public virtual CefBaseRefCounted {
+class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver {
  public:
   explicit TabManager(TabManagerObserver* observer);
 
@@ -59,6 +71,15 @@ class TabManager : public virtual CefBaseRefCounted {
   void ReloadActiveTab();
   void GoBackInActiveTab();
   void GoForwardInActiveTab();
+  // Bascule l'onglet actif entre vue normale et vue sûre. Retourne un message
+  // d'erreur (texte pour l'utilisateur), ou une chaîne vide.
+  std::string ToggleSafeView();
+  // Vue sûre de l'onglet actif, si elle est affichée.
+  SafeSession* GetActiveSafeSession();
+
+  // Taille de la vue sûre (partagée par tous les onglets) : mémorisée pour
+  // les sessions créées plus tard, appliquée à la session active.
+  void SetSafeViewport(int width, int height, int scale);
 
   // Fermeture de la fenêtre : demande la fermeture de tous les onglets.
   // Retourne true quand la fenêtre peut effectivement se fermer.
@@ -75,6 +96,14 @@ class TabManager : public virtual CefBaseRefCounted {
   // Retourne la valeur à renvoyer depuis CefLifeSpanHandler::DoClose().
   bool OnDoClose(CefRefPtr<CefBrowser> browser);
   void OnBrowserClosed(CefRefPtr<CefBrowser> browser);
+
+  // SafeSessionObserver
+  void OnSafeSessionChanged(int tab_id) override;
+  void OnSafeFrameReady(int tab_id) override;
+
+  int safe_width_ = 0;
+  int safe_height_ = 0;
+  int safe_scale_ = 100;
 
  private:
   Tab* FindTab(int tab_id);

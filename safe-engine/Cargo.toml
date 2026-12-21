@@ -1,0 +1,43 @@
+[package]
+name = "gotthard-safe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Moteur de rendu « mode sûr » de gotthard : HTML -> image, sans JavaScript."
+
+[lib]
+name = "gotthard_safe"
+path = "src/lib.rs"
+
+# Le moteur, lancé par le core dans une sandbox (AppContainer).
+[[bin]]
+name = "gotthard-safe"
+path = "src/main.rs"
+
+# Outil de TEST uniquement : vérifie que la sandbox bloque bien fichiers,
+# réseau et sous-processus (tests/safe_engine_test.cc). Jamais distribué.
+[[bin]]
+name = "gotthard-sandbox-probe"
+path = "src/bin/sandbox_probe.rs"
+
+# Toute nouvelle dépendance doit être validée (CLAUDE.md).
+[dependencies]
+serde_json = "1"
+# Dessin des lettres (glyphes) à partir de la police intégrée.
+fontdue = "0.9"
+
+[profile.dev]
+panic = "abort"
+# Debug utilisable : le rendu reste fluide au défilement.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+# SECURITY: une panique arrête le processus (le core le détecte), et les
+# débordements d'entiers sont vérifiés même en Release.
+panic = "abort"
+overflow-checks = true
+codegen-units = 1
+lto = true

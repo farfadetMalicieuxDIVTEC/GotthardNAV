@@ -6,6 +6,8 @@ import { send, subscribe, type TabInfo, type UiState } from "./bridge.js";
 
 const PLACEHOLDER = "Rechercher ou saisir une adresse";
 const REFUSED = "Adresse refusée : ce type d'adresse est bloqué (file:, javascript:, ...)";
+const SAFE_REFUSED = "La vue sûre s'ouvre uniquement sur une page web";
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 function getElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -17,6 +19,29 @@ function getElement<T extends HTMLElement>(id: string): T {
 
 const tabsElement = getElement<HTMLDivElement>("tabs");
 const address = getElement<HTMLInputElement>("address");
+const shield = getElement<HTMLButtonElement>("shield");
+
+// Icône du bouclier, construite élément par élément (pas d'innerHTML).
+function buildShieldIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", "M8 1.5 2.5 3.5v4c0 3.4 2.3 5.9 5.5 7 3.2-1.1 5.5-3.6 5.5-7v-4z");
+  svg.append(path);
+  return svg;
+}
+shield.append(buildShieldIcon());
+
+shield.addEventListener("click", () => {
+  send({ cmd: "toggle_safe_view" }).catch(() => {
+    address.value = "";
+    address.placeholder = SAFE_REFUSED;
+    address.focus();
+  });
+});
 
 let shownUrl = "";     // Adresse affichée (pour ne pas écraser la saisie).
 let activeTabId = 0;
@@ -76,6 +101,9 @@ function render(state: UiState): void {
   // Barre d'adresse : mise à jour seulement si l'adresse a changé ou si on a
   // changé d'onglet, pour ne pas écraser ce que l'utilisateur tape.
   const active = state.tabs.find((tab) => tab.active);
+  const safe = active?.safe ?? false;
+  shield.classList.toggle("active", safe);
+  shield.setAttribute("aria-pressed", String(safe));
   const url = active?.url ?? "";
   const tabChanged = (active?.id ?? 0) !== activeTabId;
   activeTabId = active?.id ?? 0;
@@ -119,6 +147,8 @@ subscribe("toolbar", (event) => {
       address.select();
       break;
     case "palette_open":
+    case "safe_frame":
+    case "safe_status":
       break;
   }
 });

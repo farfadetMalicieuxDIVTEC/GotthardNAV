@@ -18,6 +18,8 @@ class UiBridgeDelegate {
   virtual void FocusAddressBar() = 0;
   virtual void FocusActiveTab() = 0;
   virtual void CloseWindow() = 0;
+  // La page de la vue sûre vient de s'abonner : lui envoyer l'état actuel.
+  virtual void OnSafePageReady() = 0;
 
  protected:
   ~UiBridgeDelegate() = default;
@@ -30,7 +32,7 @@ class UiBridgeDelegate {
 // chaque champ). Voir docs/0001-interface-html.md.
 class UiBridge : public CefMessageRouterBrowserSide::Handler {
  public:
-  enum class Page { kToolbar, kPalette };
+  enum class Page { kToolbar, kPalette, kSafe };
 
   UiBridge(CefRefPtr<TabManager> tab_manager, UiBridgeDelegate* delegate);
 
@@ -42,6 +44,11 @@ class UiBridge : public CefMessageRouterBrowserSide::Handler {
   // Envoie un événement simple ("focus_address", "palette_open") à une page.
   // Si la page n'est pas encore prête, il est livré à son abonnement.
   void SendEvent(Page page, const std::string& type);
+
+  // Vue sûre : nouvelle image à afficher (numéro de séquence), et état
+  // ("loading", "ready", "error") avec un message pour l'utilisateur.
+  void SendSafeFrame(int sequence);
+  void SendSafeStatus(const std::string& status, const std::string& message);
 
   // CefMessageRouterBrowserSide::Handler
   bool OnQuery(CefRefPtr<CefBrowser> browser,
@@ -65,6 +72,7 @@ class UiBridge : public CefMessageRouterBrowserSide::Handler {
   std::string Execute(Page page, CefRefPtr<CefDictionaryValue> message);
   void Subscribe(Page page, int64_t query_id, CefRefPtr<Callback> callback);
   std::string StateJson() const;
+  void SendJson(Page page, const std::string& json);
 
   CefRefPtr<TabManager> tab_manager_;
   UiBridgeDelegate* delegate_;   // nullptr après Shutdown().

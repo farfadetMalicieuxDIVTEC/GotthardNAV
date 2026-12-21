@@ -34,6 +34,9 @@ std::optional<UiBridge::Page> PageFromUrl(const std::string& url) {
   if (url == kPaletteUrl) {
     return UiBridge::Page::kPalette;
   }
+  if (url == kSafeUrl) {
+    return UiBridge::Page::kSafe;
+  }
   return std::nullopt;
 }
 
@@ -43,6 +46,9 @@ std::optional<UiBridge::Page> PageFromName(const std::string& name) {
   }
   if (name == "palette") {
     return UiBridge::Page::kPalette;
+  }
+  if (name == "safe") {
+    return UiBridge::Page::kSafe;
   }
   return std::nullopt;
 }
@@ -68,6 +74,18 @@ bool GetInt(CefRefPtr<CefDictionaryValue> message, const char* key, int* out) {
   }
   *out = message->GetInt(key);
   return true;
+}
+
+// Entier compris dans [min, max].
+bool GetBoundedInt(CefRefPtr<CefDictionaryValue> message, const char* key,
+                   int min, int max, int* out) {
+  return GetInt(message, key, out) && *out >= min && *out <= max;
+}
+
+std::string ToJson(CefRefPtr<CefDictionaryValue> dictionary) {
+  CefRefPtr<CefValue> value = CefValue::Create();
+  value->SetDictionary(dictionary);
+  return CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
 }
 
 bool GetString(CefRefPtr<CefDictionaryValue> message,
@@ -208,11 +226,58 @@ std::string UiBridge::Execute(Page page, CefRefPtr<CefDictionaryValue> message) 
   // Commandes sans argument :
   static const std::set<std::string> kSimpleCommands = {
       "new_tab", "next_tab", "prev_tab", "reload", "back", "forward",
-      "focus_address", "palette_close", "palette_dismiss", "quit"};
+      "focus_address", "palette_close", "palette_dismiss", "quit",
+      "toggle_safe_view"};
 
   int tab_id = 0;
   std::string input;
   std::string engine_id;
+  int width = 0;
+  int height = 0;
+  int scale = 0;
+  int delta = 0;
+  int x = 0;
+  int y = 0;
+
+  // SECURITY: la page de la vue sûre n'a droit qu'à ses trois commandes, et
+  // les autres pages n'y ont pas droit.
+  const bool safe_command = cmd == "safe_viewport" || cmd == "safe_scroll" || cmd == "safe_click";
+  if ((page == Page::kSafe) != safe_command) {
+    return "commande refusée pour cette page";
+  }
+
+  if (cmd == "safe_viewport") {
+    if (!HasExactKeys(message, {"cmd", "width", "height", "scale"}) ||
+        !GetBoundedInt(message, "width", 1, 4096, &width) ||
+        !GetBoundedInt(message, "height", 1, 4096, &height) ||
+        !GetBoundedInt(message, "scale", 50, 400, &scale)) {
+      return "taille invalide";
+    }
+    tab_manager_->SetSafeViewport(width, height, scale);
+    return std::string();
+  }
+  if (cmd == "safe_scroll") {
+    if (!HasExactKeys(message, {"cmd", "delta"}) ||
+        !GetBoundedInt(message, "delta", -10'000'000, 10'000'000, &delta)) {
+      return "défilement invalide";
+    }
+    if (SafeSession* safe = tab_manager_->GetActiveSafeSession()) {
+      safe->ScrollBy(delta);
+    }
+    return std::string();
+  }
+  if (cmd == "safe_click") {
+    if (!HasExactKeys(message, {"cmd", "x", "y"}) ||
+        !GetBoundedInt(message, "x", 0, 100'000, &x) ||
+        !GetBoundedInt(message, "y", 0, 100'000, &y)) {
+      return "clic invalide";
+    }
+    if (SafeSession* safe = tab_manager_->GetActiveSafeSession()) {
+      safe->Click(x, y);
+    }
+    return std::string();
+  }
+
   if (kSimpleCommands.count(cmd)) {
     if (!HasExactKeys(message, {"cmd"})) {
       return "champs inattendus";
@@ -260,6 +325,14 @@ std::string UiBridge::Execute(Page page, CefRefPtr<CefDictionaryValue> message) 
       return "refusée";
     }
     tab_manager_->LoadInActiveTab(*url);
+  } else if (cmd == "toggle_safe_view") {
+    // Refus (ex. nouvel onglet sans page) : l'interface l'indique.
+    if (!tab_manager_->ToggleSafeView().empty()) {
+      if (from_palette && delegate_) {
+        delegate_->FocusActiveTab();
+      }
+      return "refusée";
+    }
   } else if (cmd == "set_search_engine") {
     if (!SetSearchEngine(engine_id)) {
       LOG(WARNING) << "Moteur de recherche changé, mais non enregistré";
@@ -292,6 +365,9 @@ std::string UiBridge::Execute(Page page, CefRefPtr<CefDictionaryValue> message) 
 void UiBridge::Subscribe(Page page, int64_t query_id, CefRefPtr<Callback> callback) {
   subscribers_[page] = Subscriber{query_id, callback};
   callback->Success(StateJson());
+  if (page == Page::kSafe) {
+    delegate_->OnSafePageReady();
+  }
 
   // Événements demandés avant que la page soit prête.
   for (auto it = pending_events_.begin(); it != pending_events_.end();) {
@@ -315,6 +391,31 @@ void UiBridge::BroadcastState() {
   }
 }
 
+void UiBridge::SendSafeFrame(int sequence) {
+  CefRefPtr<CefDictionaryValue> event = CefDictionaryValue::Create();
+  event->SetString("type", "safe_frame");
+  event->SetInt("seq", sequence);
+  SendJson(Page::kSafe, ToJson(event));
+}
+
+void UiBridge::SendSafeStatus(const std::string& status, const std::string& message) {
+  CefRefPtr<CefDictionaryValue> event = CefDictionaryValue::Create();
+  event->SetString("type", "safe_status");
+  event->SetString("status", status);
+  event->SetString("message", message);
+  SendJson(Page::kSafe, ToJson(event));
+}
+
+// Envoie un événement déjà mis en forme. Si la page n'est pas abonnée, il
+// est perdu : elle recevra l'état complet en s'abonnant.
+void UiBridge::SendJson(Page page, const std::string& json) {
+  CEF_REQUIRE_UI_THREAD();
+  auto it = subscribers_.find(page);
+  if (it != subscribers_.end()) {
+    it->second.callback->Success(json);
+  }
+}
+
 void UiBridge::SendEvent(Page page, const std::string& type) {
   CEF_REQUIRE_UI_THREAD();
   auto it = subscribers_.find(page);
@@ -335,9 +436,10 @@ std::string UiBridge::StateJson() const {
       item->SetInt("id", tab.id);
       // Titre et adresse viennent du web : CefWriteJSON les échappe, et
       // l'interface ne les affiche qu'en texte brut.
-      item->SetString("title", tab.title);
-      item->SetString("url", tab.url);
+      item->SetString("title", tab.shown_title());
+      item->SetString("url", tab.shown_url());
       item->SetBool("active", tab.id == active_id);
+      item->SetBool("safe", tab.safe_active);
       tabs->SetDictionary(index++, item);
     }
   }

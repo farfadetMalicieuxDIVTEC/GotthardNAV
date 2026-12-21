@@ -211,3 +211,80 @@ button {
   padding: 10px;
   color: var(--fg-muted);
 }
+
+/* ---------- Bouclier (vue sûre) ---------- */
+
+.address-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shield {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  transition: background-color 80ms ease, color 80ms ease;
+}
+
+.shield svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.shield:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.shield.active {
+  color: var(--accent);
+}
+
+.shield.active svg {
+  fill: currentColor;
+}
+
+/* ---------- Page de la vue sûre ---------- */
+
+.safe-page {
+  background: #ffffff;
+}
+
+.safe-frame {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: default;
+}
+
+.safe-frame[hidden] {
+  display: none;
+}
+
+.safe-status {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 24px);
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--fg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.safe-status.error {
+  border-color: var(--accent);
+}
+
+.safe-status[hidden] {
+  display: none;
+}

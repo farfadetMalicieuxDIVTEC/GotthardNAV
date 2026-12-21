@@ -40,7 +40,22 @@ enum Command {
   kCommandPreviousTab,
   kCommandPalette,
   kCommandFocusAddress,
+  kCommandToggleSafe,
 };
+
+const char* SafeStatusName(SafeStatus status) {
+  switch (status) {
+    case SafeStatus::kLoading:
+      return "loading";
+    case SafeStatus::kReady:
+      return "ready";
+    case SafeStatus::kError:
+      return "error";
+    case SafeStatus::kIdle:
+      break;
+  }
+  return "idle";
+}
 
 // Vue d'une page de l'interface : taille fixe, style Alloy (sans interface
 // Chrome).
@@ -105,6 +120,14 @@ class WindowDelegate : public CefWindowDelegate,
     window->AddChildView(content_);
     layout->SetFlexForView(content_, 1);
 
+    // Vue sûre : une seule page gotthard://ui/safe.html pour la fenêtre, qui
+    // affiche l'image de l'onglet actif quand il est en vue sûre. Chaque
+    // onglet a son propre moteur (processus sandboxé) dans sa SafeSession.
+    safe_view_ = CreateUiView(ui_client_, kSafeUrl,
+                              CefSize(kDefaultWidth, kDefaultHeight));
+    content_->AddChildView(safe_view_);
+    safe_view_->SetVisible(false);
+
     // Palette : ajoutée en dernier pour être au-dessus de tout le reste.
     palette_ = CreateUiView(ui_client_, kPaletteUrl,
                             CefSize(kPaletteWidth, kPaletteHeight));
@@ -119,6 +142,7 @@ class WindowDelegate : public CefWindowDelegate,
     window->SetAccelerator(kCommandPreviousTab, VK_TAB, true, true, false, true);
     window->SetAccelerator(kCommandPalette, 'K', false, true, false, true);
     window->SetAccelerator(kCommandFocusAddress, 'L', false, true, false, true);
+    window->SetAccelerator(kCommandToggleSafe, 'S', true, true, false, true);
 
     window->SetTitle(kAppName);
     window->CenterWindow(CefSize(kDefaultWidth, kDefaultHeight));
@@ -130,6 +154,8 @@ class WindowDelegate : public CefWindowDelegate,
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
     ui_client_->bridge()->Shutdown();
     tab_manager_->Shutdown();
+    SetSafeFrame(nullptr);
+    safe_view_ = nullptr;
     tab_manager_ = nullptr;
     ui_client_ = nullptr;
     palette_overlay_ = nullptr;
@@ -167,6 +193,12 @@ class WindowDelegate : public CefWindowDelegate,
         HidePalette();
         FocusAddressBar();
         return true;
+      case kCommandToggleSafe:
+        HidePalette();
+        if (!tab_manager_->ToggleSafeView().empty()) {
+          FocusActiveTab();
+        }
+        return true;
       default:
         return false;
     }
@@ -198,13 +230,35 @@ class WindowDelegate : public CefWindowDelegate,
     ui_client_->bridge()->BroadcastState();
     if (tab.id == tab_manager_->active_tab_id()) {
       UpdateTitle(tab);
+      if (tab.safe_active && tab.safe) {
+        ui_client_->bridge()->SendSafeStatus(SafeStatusName(tab.safe->status()),
+                                             tab.safe->message());
+      }
     }
   }
 
   void OnActiveTabChanged(const Tab* previous, const Tab& active) override {
+    ShowViewOf(active);
     ui_client_->bridge()->BroadcastState();
     UpdateTitle(active);
     FocusActiveTab();
+  }
+
+  void OnViewSwitched(const Tab& tab) override {
+    if (tab.id != tab_manager_->active_tab_id()) {
+      return;
+    }
+    ShowViewOf(tab);
+    ui_client_->bridge()->BroadcastState();
+    UpdateTitle(tab);
+    FocusActiveTab();
+  }
+
+  void OnSafeFrameReady(const Tab& tab) override {
+    if (tab.id == tab_manager_->active_tab_id() && tab.safe_active && tab.safe) {
+      SetSafeFrame(tab.safe->frame());
+      ui_client_->bridge()->SendSafeFrame(tab.safe->frame_sequence());
+    }
   }
 
   void OnAllTabsClosed() override { window_->Close(); }
@@ -228,14 +282,22 @@ class WindowDelegate : public CefWindowDelegate,
       return;
     }
     // Nouvel onglet : on tape directement l'adresse. Sinon : la page.
-    if (active->url.empty()) {
+    if (active->shown_url().empty()) {
       FocusAddressBar();
+    } else if (active->safe_active) {
+      safe_view_->RequestFocus();
     } else {
       active->view->RequestFocus();
     }
   }
 
   void CloseWindow() override { window_->Close(); }
+
+  void OnSafePageReady() override {
+    if (const Tab* active = tab_manager_->GetActiveTab()) {
+      ShowViewOf(*active);
+    }
+  }
 
  private:
   void TogglePalette() {
@@ -265,8 +327,26 @@ class WindowDelegate : public CefWindowDelegate,
   void UpdateTitle(const Tab& tab) {
     // Le titre vient de la page web : il n'est affiché que comme texte brut
     // dans la barre de titre native, jamais interprété.
-    window_->SetTitle(tab.title.empty() ? std::string(kAppName)
-                                        : tab.title + " - " + kAppName);
+    const std::string& title = tab.shown_title();
+    window_->SetTitle(title.empty() ? std::string(kAppName)
+                                    : title + " - " + kAppName);
+  }
+
+  // Affiche la vue sûre si l'onglet est en vue sûre (avec son image et son
+  // état), sinon la cache. La vue Blink est gérée par le TabManager.
+  void ShowViewOf(const Tab& tab) {
+    const bool safe = tab.safe_active && tab.safe;
+    safe_view_->SetVisible(safe);
+    if (!safe) {
+      SetSafeFrame(nullptr);
+      return;
+    }
+    UiBridge* bridge = ui_client_->bridge();
+    bridge->SendSafeStatus(SafeStatusName(tab.safe->status()), tab.safe->message());
+    SetSafeFrame(tab.safe->frame());
+    if (tab.safe->frame()) {
+      bridge->SendSafeFrame(tab.safe->frame_sequence());
+    }
   }
 
   std::string start_url_;
@@ -277,6 +357,7 @@ class WindowDelegate : public CefWindowDelegate,
   CefRefPtr<CefPanel> content_;
   CefRefPtr<CefBrowserView> palette_;
   CefRefPtr<CefOverlayController> palette_overlay_;
+  CefRefPtr<CefBrowserView> safe_view_;
 
   IMPLEMENT_REFCOUNTING(WindowDelegate);
 };

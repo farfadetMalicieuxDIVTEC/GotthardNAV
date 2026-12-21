@@ -10,6 +10,9 @@
 /ui/node_modules/
 /ui/dist/
 
+# safe-engine : sortie de cargo quand il est lancé à la main
+/safe-engine/target/
+
 # Éditeurs
 /.vs/
 *.user

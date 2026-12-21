@@ -6,6 +6,7 @@
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/lifetime.h"
+#include "core/url_input.h"
 
 namespace gotthard {
 
@@ -40,6 +41,11 @@ void TabManager::Shutdown() {
   shut_down_ = true;
   observer_ = nullptr;
   client_ = nullptr;  // Casse le cycle Client <-> TabManager.
+  for (Tab& tab : tabs_) {
+    if (tab.safe) {
+      tab.safe->Shutdown();  // arrête les moteurs sandboxés
+    }
+  }
   tabs_.clear();
   lifetime::QuitWhenAllBrowsersClosed();
 }
@@ -102,7 +108,7 @@ void TabManager::ActivateTab(int tab_id) {
     previous->view->SetVisible(false);
   }
   active_id_ = tab_id;
-  next->view->SetVisible(true);
+  next->view->SetVisible(!next->safe_active);
   if (observer_) {
     observer_->OnActiveTabChanged(previous, *next);
   }
@@ -130,6 +136,10 @@ void TabManager::LoadInActiveTab(const std::string& url) {
   if (!tab) {
     return;
   }
+  if (SafeSession* safe = GetActiveSafeSession()) {
+    safe->Navigate(url);
+    return;
+  }
   CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
   if (browser) {
     browser->GetMainFrame()->LoadURL(url);
@@ -138,6 +148,10 @@ void TabManager::LoadInActiveTab(const std::string& url) {
 }
 
 void TabManager::ReloadActiveTab() {
+  if (SafeSession* safe = GetActiveSafeSession()) {
+    safe->Reload();
+    return;
+  }
   CefRefPtr<CefBrowser> browser = GetActiveBrowser();
   if (browser) {
     browser->Reload();
@@ -145,6 +159,10 @@ void TabManager::ReloadActiveTab() {
 }
 
 void TabManager::GoBackInActiveTab() {
+  if (SafeSession* safe = GetActiveSafeSession()) {
+    safe->GoBack();
+    return;
+  }
   CefRefPtr<CefBrowser> browser = GetActiveBrowser();
   if (browser && browser->CanGoBack()) {
     browser->GoBack();
@@ -152,9 +170,81 @@ void TabManager::GoBackInActiveTab() {
 }
 
 void TabManager::GoForwardInActiveTab() {
+  if (SafeSession* safe = GetActiveSafeSession()) {
+    safe->GoForward();
+    return;
+  }
   CefRefPtr<CefBrowser> browser = GetActiveBrowser();
   if (browser && browser->CanGoForward()) {
     browser->GoForward();
+  }
+}
+
+std::string TabManager::ToggleSafeView() {
+  CEF_REQUIRE_UI_THREAD();
+  Tab* tab = FindTab(active_id_);
+  if (!tab) {
+    return "Aucun onglet";
+  }
+  if (tab->safe_active) {
+    // Retour à la vue normale. Si l'utilisateur a changé de page en vue sûre,
+    // la vue normale charge cette page.
+    tab->safe_active = false;
+    const std::string safe_url = tab->safe ? tab->safe->url() : std::string();
+    CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
+    if (browser && !safe_url.empty() && safe_url != tab->url && IsAllowedWebUrl(safe_url)) {
+      browser->GetMainFrame()->LoadURL(safe_url);
+    }
+    tab->view->SetVisible(true);
+  } else {
+    if (!IsAllowedWebUrl(tab->url)) {
+      return "La vue sûre s'ouvre uniquement sur une page web (http ou https).";
+    }
+    if (!tab->safe) {
+      tab->safe = new SafeSession(tab->id, this);
+    }
+    if (safe_width_ > 0 && safe_height_ > 0) {
+      tab->safe->SetViewport(safe_width_, safe_height_, safe_scale_);
+    }
+    // Mode sûr : la page est retéléchargée sans cookies ni session.
+    if (tab->safe->url() != tab->url) {
+      tab->safe->Navigate(tab->url);
+    }
+    tab->safe_active = true;
+    tab->view->SetVisible(false);
+  }
+  if (observer_) {
+    observer_->OnViewSwitched(*tab);
+  }
+  return std::string();
+}
+
+void TabManager::SetSafeViewport(int width, int height, int scale) {
+  CEF_REQUIRE_UI_THREAD();
+  safe_width_ = width;
+  safe_height_ = height;
+  safe_scale_ = scale;
+  if (SafeSession* safe = GetActiveSafeSession()) {
+    safe->SetViewport(width, height, scale);
+  }
+}
+
+SafeSession* TabManager::GetActiveSafeSession() {
+  Tab* tab = FindTab(active_id_);
+  return (tab && tab->safe_active) ? tab->safe.get() : nullptr;
+}
+
+void TabManager::OnSafeSessionChanged(int tab_id) {
+  Tab* tab = FindTab(tab_id);
+  if (tab && observer_) {
+    observer_->OnTabUpdated(*tab);
+  }
+}
+
+void TabManager::OnSafeFrameReady(int tab_id) {
+  Tab* tab = FindTab(tab_id);
+  if (tab && observer_) {
+    observer_->OnSafeFrameReady(*tab);
   }
 }
 
@@ -247,6 +337,11 @@ void TabManager::OnBrowserClosed(CefRefPtr<CefBrowser> browser) {
   // Fermeture de la fenêtre : la fenêtre détruit elle-même ses vues, on
   // oublie juste l'onglet, sans toucher à l'affichage.
   const int browser_id = browser->GetIdentifier();
+  for (Tab& tab : tabs_) {
+    if (tab.browser_id == browser_id && tab.safe) {
+      tab.safe->Shutdown();
+    }
+  }
   tabs_.erase(std::remove_if(tabs_.begin(), tabs_.end(),
                              [browser_id](const Tab& t) {
                                return t.browser_id == browser_id;
@@ -283,6 +378,9 @@ void TabManager::RemoveTab(int tab_id) {
   const Tab removed = *it;
   const size_t index = static_cast<size_t>(it - tabs_.begin());
   tabs_.erase(it);
+  if (removed.safe) {
+    removed.safe->Shutdown();  // arrête le moteur sandboxé de l'onglet
+  }
 
   if (observer_) {
     observer_->OnTabRemoved(removed);

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <!-- SECURITY: page interne. Elle n'affiche qu'une image produite par le
+       safe-engine (servie par le core sur gotthard://ui/), jamais le HTML
+       du site : aucun script ni contenu distant n'arrive ici. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>gotthard - vue sûre</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="safe.js"></script>
+</head>
+<body class="safe-page">
+  <img id="frame" class="safe-frame" alt="" draggable="false">
+  <div id="status" class="safe-status" role="status" hidden></div>
+</body>
+</html>

@@ -21,6 +21,11 @@ function staticCommands(state: UiState): PaletteItem[] {
     { label: "Onglet suivant", hint: "Ctrl+Tab", command: { cmd: "next_tab" } },
     { label: "Onglet précédent", hint: "Ctrl+Maj+Tab", command: { cmd: "prev_tab" } },
     { label: "Aller à l'adresse", hint: "Ctrl+L", command: { cmd: "focus_address" } },
+    {
+      label: active?.safe ? "Revenir à la vue normale" : "Basculer en vue sûre (sans JavaScript)",
+      hint: "Ctrl+Maj+S",
+      command: { cmd: "toggle_safe_view" },
+    },
     { label: "Recharger la page", hint: "", command: { cmd: "reload" } },
     { label: "Page précédente", hint: "", command: { cmd: "back" } },
     { label: "Page suivante", hint: "", command: { cmd: "forward" } },
