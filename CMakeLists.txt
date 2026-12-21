@@ -52,6 +52,10 @@ set(GOTTHARD_SOURCES
   core/main_win.cc
   core/main_window.cc
   core/main_window.h
+  core/tab_manager.cc
+  core/tab_manager.h
+  core/tab_strip.cc
+  core/tab_strip.h
   core/url_input.cc
   core/url_input.h
 )

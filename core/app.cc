@@ -2,7 +2,6 @@
 
 #include "include/wrapper/cef_helpers.h"
 
-#include "core/client.h"
 #include "core/main_window.h"
 
 namespace gotthard {
@@ -39,7 +38,7 @@ void App::OnBeforeCommandLineProcessing(
 
 void App::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
-  MainWindow::Create(new Client(), kStartUrl);
+  MainWindow::Create(kStartUrl);
 }
 
 }  // namespace gotthard

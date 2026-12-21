@@ -2,63 +2,39 @@
 
 #include <string>
 
-#include "include/cef_app.h"
-#include "include/views/cef_browser_view.h"
-#include "include/views/cef_textfield.h"
-#include "include/views/cef_window.h"
+#include "include/base/cef_callback.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
-#include "core/main_window.h"
 #include "core/url_input.h"
 
 namespace gotthard {
 
 namespace {
 
-constexpr char kAppName[] = "gotthard";
-
-// Retrouve la fenêtre qui contient la vue de ce navigateur.
-CefRefPtr<CefWindow> GetWindowForBrowser(CefRefPtr<CefBrowser> browser) {
-  CefRefPtr<CefBrowserView> browser_view = CefBrowserView::GetForBrowser(browser);
-  return browser_view ? browser_view->GetWindow() : nullptr;
+void OpenInNewTab(CefRefPtr<TabManager> tab_manager,
+                  const std::string& url,
+                  bool activate) {
+  tab_manager->CreateTab(url, activate);
 }
 
 }  // namespace
+
+Client::Client(CefRefPtr<TabManager> tab_manager) : tab_manager_(tab_manager) {}
 
 void Client::OnAddressChange(CefRefPtr<CefBrowser> browser,
                              CefRefPtr<CefFrame> frame,
                              const CefString& url) {
   CEF_REQUIRE_UI_THREAD();
-  if (!frame->IsMain()) {
-    return;
+  if (frame->IsMain()) {
+    tab_manager_->OnAddressChanged(browser, url.ToString());
   }
-  CefRefPtr<CefWindow> window = GetWindowForBrowser(browser);
-  if (!window) {
-    return;
-  }
-  CefRefPtr<CefView> view = window->GetViewForID(MainWindow::kAddressBarId);
-  if (!view || !view->AsTextfield()) {
-    return;
-  }
-  // La page vide de démarrage n'affiche rien dans la barre d'adresse.
-  const std::string address = url.ToString();
-  SetTextfieldText(view->AsTextfield(), address == "about:blank" ? "" : address);
 }
 
 void Client::OnTitleChange(CefRefPtr<CefBrowser> browser,
                            const CefString& title) {
   CEF_REQUIRE_UI_THREAD();
-  CefRefPtr<CefWindow> window = GetWindowForBrowser(browser);
-  if (!window) {
-    return;
-  }
-  // Le titre vient de la page web : il n'est affiché que comme texte brut
-  // dans la barre de titre native, jamais interprété.
-  if (title.empty()) {
-    window->SetTitle(kAppName);
-  } else {
-    window->SetTitle(title.ToString() + " - " + kAppName);
-  }
+  tab_manager_->OnTitleChanged(browser, title.ToString());
 }
 
 bool Client::OnBeforePopup(CefRefPtr<CefBrowser> browser,
@@ -75,20 +51,33 @@ bool Client::OnBeforePopup(CefRefPtr<CefBrowser> browser,
                            CefRefPtr<CefDictionaryValue>& extra_info,
                            bool* no_javascript_access) {
   CEF_REQUIRE_UI_THREAD();
-  // SECURITY: aucune nouvelle fenêtre n'est créée (les onglets arrivent à
-  // l'étape 2). Un lien "nouvel onglet" cliqué par l'utilisateur s'ouvre dans
-  // la vue actuelle, seulement s'il pointe vers une adresse http(s).
+  // SECURITY: aucune fenêtre pop-up n'est jamais créée. Un lien ouvert dans
+  // un nouvel onglet par un clic de l'utilisateur (target=_blank, clic du
+  // milieu) devient un onglet gotthard, seulement vers une adresse http(s).
   // Les pop-ups ouvertes par un script sans clic sont bloquées.
   if (user_gesture && IsAllowedWebUrl(target_url.ToString())) {
-    browser->GetMainFrame()->LoadURL(target_url);
+    // Clic du milieu : en arrière-plan. Sinon : au premier plan.
+    const bool activate = target_disposition != CEF_WOD_NEW_BACKGROUND_TAB;
+    // Création après la fin de ce callback, pas pendant.
+    CefPostTask(TID_UI, base::BindOnce(&OpenInNewTab, tab_manager_,
+                                       target_url.ToString(), activate));
   }
   return true;  // true = annuler la création de la pop-up.
 }
 
+void Client::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
+  CEF_REQUIRE_UI_THREAD();
+  tab_manager_->OnBrowserCreated(browser);
+}
+
+bool Client::DoClose(CefRefPtr<CefBrowser> browser) {
+  CEF_REQUIRE_UI_THREAD();
+  return tab_manager_->OnDoClose(browser);
+}
+
 void Client::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
-  // Une seule vue pour l'instant : sa fermeture termine l'application.
-  CefQuitMessageLoop();
+  tab_manager_->OnBrowserClosed(browser);
 }
 
 }  // namespace gotthard

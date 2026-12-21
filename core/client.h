@@ -2,15 +2,18 @@
 
 #include "include/cef_client.h"
 
+#include "core/tab_manager.h"
+
 namespace gotthard {
 
-// Reçoit les événements d'un navigateur (vue Blink) : changement d'adresse,
-// de titre, ouverture de pop-up, fermeture.
+// Reçoit les événements des navigateurs (vues Blink) de tous les onglets et
+// les transmet au TabManager : changement d'adresse, de titre, ouverture de
+// pop-up, fermeture.
 class Client : public CefClient,
                public CefDisplayHandler,
                public CefLifeSpanHandler {
  public:
-  Client() = default;
+  explicit Client(CefRefPtr<TabManager> tab_manager);
 
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -37,9 +40,13 @@ class Client : public CefClient,
                      CefBrowserSettings& settings,
                      CefRefPtr<CefDictionaryValue>& extra_info,
                      bool* no_javascript_access) override;
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
+  bool DoClose(CefRefPtr<CefBrowser> browser) override;
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
 
  private:
+  CefRefPtr<TabManager> tab_manager_;
+
   IMPLEMENT_REFCOUNTING(Client);
 };
 
