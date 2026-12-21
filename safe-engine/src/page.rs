@@ -124,9 +124,24 @@ mod tests {
         page.render(&mut fonts, 800, 600, 0, 1.0);
         let layout = page.layout.as_ref().unwrap();
         let link = &layout.links[0];
-        assert_eq!(link.href, "/suite");
+        assert_eq!(layout.hrefs[link.href], "/suite");
         assert_eq!(page.link_at(link.x + 1.0, link.y + 1.0), Some("/suite"));
         assert_eq!(page.link_at(0.0, 500.0), None);
+    }
+
+    #[test]
+    fn long_link_over_many_lines_shares_its_address() {
+        // Un lien de 8 Ko sur ~200 000 lignes : l'adresse n'est stockée
+        // qu'une fois (avant : une copie par ligne, environ 1,6 Go).
+        let href = "h".repeat(8000);
+        let page_html = format!("<a href='{href}'>{}</a>", "mot ".repeat(200_000));
+        let mut page = Page::load(page_html.as_bytes());
+        let mut fonts = Fonts::new();
+        page.render(&mut fonts, 60, 100, 0, 1.0);
+        let layout = page.layout.as_ref().unwrap();
+        assert_eq!(layout.hrefs.len(), 1);
+        assert!(layout.links.len() > 1000);
+        assert_eq!(page.link_at(1.0, 1.0).map(str::len), Some(8000));
     }
 
     #[test]

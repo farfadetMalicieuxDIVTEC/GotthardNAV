@@ -29,7 +29,10 @@ pub struct Link {
     pub y: f32,
     pub w: f32,
     pub h: f32,
-    pub href: String,
+    /// Index dans `Layout::hrefs`. SECURITY: pas de copie de l'adresse par
+    /// morceau de texte (un long lien sur des milliers de lignes ferait
+    /// exploser la mémoire).
+    pub href: usize,
 }
 
 #[derive(Debug)]
@@ -39,6 +42,7 @@ pub struct Layout {
     pub background: Color,
     pub items: Vec<Item>,
     pub links: Vec<Link>,
+    pub hrefs: Vec<String>,
 }
 
 impl Layout {
@@ -48,7 +52,8 @@ impl Layout {
             .iter()
             .rev()
             .find(|l| x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h)
-            .map(|l| l.href.as_str())
+            .and_then(|l| self.hrefs.get(l.href))
+            .map(String::as_str)
     }
 }
 
@@ -481,7 +486,7 @@ impl<'a> Layouter<'a> {
                             });
                         }
                         if let Some(index) = link {
-                            self.links.push(Link { x: item_x, y: top, w: item.w, h: line_height, href: self.hrefs[index].clone() });
+                            self.links.push(Link { x: item_x, y: top, w: item.w, h: line_height, href: index });
                         }
                         self.items.push(Item::Text { x: item_x, baseline, size: style.size, bold: style.bold, color: style.color, text });
                     }
@@ -543,5 +548,6 @@ pub fn layout(document: &Document, styles: &[Option<Style>], fonts: &mut Fonts, 
         background: page_background(document, styles),
         items: layouter.items,
         links: layouter.links,
+        hrefs: layouter.hrefs,
     }
 }
