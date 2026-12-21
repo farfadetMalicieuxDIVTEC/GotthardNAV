@@ -1,0 +1,12 @@
+# Build
+/build/
+/out/
+
+# CEF téléchargé par scripts/fetch-cef.ps1 (trop volumineux pour git)
+/third_party/cef/
+/third_party/cef-download/
+
+# Éditeurs
+/.vs/
+*.user
+CMakeUserPresets.json
