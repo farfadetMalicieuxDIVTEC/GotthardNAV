@@ -1,0 +1,168 @@
+# CLAUDE.md
+
+Navigateur web axé sur la **sécurité et la confidentialité avant tout**, avec une IA intégrée et une interface minimaliste. Projet suisse.
+Nom de code : `gotthard`. Développeur principal : débutant-intermédiaire en C++, travaille en vibecoding avec Claude Code.
+
+## Règles de travail (à suivre à chaque session)
+
+- **Planifie avant de coder.** Pour toute tâche de plus de ~30 lignes, propose d'abord un plan court (fichiers touchés, étapes) et attends la validation.
+- **Une étape de la roadmap à la fois.** Ne commence jamais l'étape suivante tant que l'actuelle ne compile pas et ne fonctionne pas.
+- **Petits commits.** Après chaque changement qui fonctionne, propose un commit avec un message clair en français (`feat:`, `fix:`, `refactor:`, `docs:`).
+- **Explique simplement.** Après un changement, résume en 2-3 phrases ce qui a été fait et comment le tester.
+- **Ne réécris pas ce qui fonctionne** sans raison explicite. Modifications minimales et ciblées.
+- **Pas de nouvelle dépendance** sans demander d'abord (nom, licence, pourquoi).
+- **Si tu n'es pas sûr d'une API CEF/Chromium, vérifie dans les headers de CEF** (`third_party/cef/include/`) au lieu de deviner.
+- **Code sensible = code éprouvé.** Pour la crypto, TLS, la sandbox, le stockage des secrets et les mises à jour : utilise des bibliothèques reconnues, n'invente jamais d'implémentation maison. Signale ces zones avec `// SECURITY:` pour relecture humaine.
+- Langue : échanges et commentaires en **français**, identifiants de code en **anglais**.
+
+## Vision produit
+
+1. **Sécurité et confidentialité avant tout.** Zéro télémétrie. Aucune donnée envoyée sans consentement explicite. Conforme à la nLPD suisse dès la conception.
+2. **Interface minimaliste** (l'anti-Opera). L'écran ne montre que l'essentiel ; tout le reste passe par la palette de commandes.
+3. **IA intégrée mais sous contrôle.** IA locale par défaut, cloud en option, agent qui pilote le navigateur avec confirmation obligatoire.
+4. **Deux moteurs de rendu** : Blink (via CEF) pour le web réel, et notre propre moteur « mode sûr » sans JavaScript, isolé dans une sandbox.
+
+## Architecture
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ browser-core (C++ / CEF)                                 │
+│  - TabManager : chaque onglet = vue Blink + vue Safe     │
+│  - TrustManager : niveaux de confiance par site          │
+│  - Settings, historique, favoris (stockage local chiffré)│
+│  - AgentController : actions de l'IA + confirmations     │
+│  - McpServer : expose le navigateur aux clients MCP      │
+├───────────────┬───────────────────┬──────────────────────┤
+│ ui/           │ Vue Blink (CEF)   │ safe-engine          │
+│ HTML/CSS/TS   │ sites web normaux │ processus séparé,    │
+│ vue CEF       │ profil renforcé   │ sandbox, sans JS,    │
+│ privilégiée   │ en mode protégé   │ IPC uniquement       │
+└───────────────┴───────────────────┴──────────────────────┘
+```
+
+- **browser-core** : C++20, CEF (binaires précompilés de Spotify CDN), CMake.
+- **ui/** : l'interface du navigateur (onglets, barre d'adresse, palette, panneau IA) est une page web interne en HTML/CSS/TypeScript, affichée dans une vue CEF privilégiée. Elle communique avec le core via `CefMessageRouter`. Elle ne charge **jamais** de contenu distant.
+- **safe-engine** : notre moteur de rendu. Exécutable séparé (Rust de préférence pour la sûreté mémoire ; C++ accepté). Reçoit du HTML, renvoie un rendu. **N'exécute jamais de JavaScript.**
+- **Communication** : core ↔ safe-engine uniquement par IPC (messages sérialisés, schéma strict, taille limitée). Le safe-engine ne peut **jamais** envoyer de commande au core, seulement des événements (`navigate_request`, `switch_to_blink`, `ready`).
+
+### Structure des dossiers
+
+```
+/core            C++ : main, TabManager, TrustManager, AgentController, McpServer
+/ui              TypeScript/HTML/CSS : interface du navigateur
+/safe-engine     notre moteur de rendu (Rust ou C++)
+/shared          schémas IPC (format des messages)
+/third_party     CEF et dépendances (ne jamais modifier)
+/docs            décisions d'architecture (un fichier par décision importante)
+/tests
+```
+
+## Fonctionnalités clés
+
+### Onglet à double vue
+
+Chaque onglet contient une vue Blink et une vue Safe. Bascule instantanée dans les deux sens via le **bouton bouclier**, sans fermer l'autre vue.
+- **Blink → Safe, deux options** :
+  - *Mode lecture* : instantané du DOM final de Blink, **tous les scripts et handlers retirés**, envoyé au safe-engine.
+  - *Mode sûr* : le safe-engine recharge l'URL lui-même, sans cookies ni session.
+- **Safe → Blink** : réaffiche la vue Blink existante, ou la charge si elle n'existe pas (avertissement si le site est suspect).
+- **Vue cachée gelée** (pas de JS, pas de média). Après un délai, libérée de la mémoire ; on garde l'URL et la position de défilement.
+
+### Deux modes de navigation
+
+- **Mode normal** : Blink par défaut, aucune interruption. Blocage traqueurs/pubs en silence. Alerte uniquement si l'IA locale détecte un site vraiment suspect.
+- **Mode protégé** : chaque site est traité automatiquement selon son niveau (`TrustManager`) :
+  - `trusted` → Blink renforcé
+  - `unknown` → safe-engine (mode lecture)
+  - `suspicious` → safe-engine (mode sûr), Blink bloqué sauf confirmation
+  - L'utilisateur choisit **une seule fois par site** ; le choix est mémorisé. Jamais de pop-up à chaque script.
+
+### Blink renforcé (mode protégé)
+
+- V8 sans JIT (`--js-flags=--jitless`)
+- Scripts tiers bloqués
+- Cookies isolés par site, effacés à la fermeture (sauf sites où l'utilisateur reste connecté)
+- WebRTC, géolocalisation, capteurs : refusés sauf permission explicite
+
+### Recherche
+
+- La barre d'adresse sert aussi de barre de recherche.
+- Dans le safe-engine : moteurs compatibles sans JS (`html.duckduckgo.com`, Swisscows).
+- Moteur par défaut configurable. Jamais Google par défaut.
+
+### Interface minimaliste
+
+- **Visible en permanence, et rien d'autre** : onglets, barre d'adresse/recherche, bouclier, bouton IA.
+- **Palette de commandes `Ctrl+K`** : toutes les actions y sont accessibles par recherche textuelle.
+- Chaque nouvelle fonctionnalité doit d'abord être une commande de la palette. Ajouter un élément visible à l'écran demande une justification.
+- Design sobre, mode clair/sombre, animations courtes.
+
+### IA intégrée
+
+Trois niveaux :
+1. **Panneau latéral** : Claude, ChatGPT, etc. ouverts dans une vue Blink (l'utilisateur se connecte avec son compte).
+2. **API (clé de l'utilisateur)** : résumé, questions sur la page en cours. Clés stockées **uniquement** dans le trousseau du système (Windows Credential Manager / Keychain macOS / libsecret), jamais en clair.
+3. **IA locale** (llama.cpp) par défaut pour les tâches simples : résumé, traduction, détection de phishing.
+
+### Mode agent (l'IA pilote le navigateur)
+
+L'IA (ex. Claude via API) peut naviguer, lire la page, cliquer, défiler et remplir des champs, pendant que l'utilisateur regarde.
+**Règles non négociables :**
+- **Confirmation obligatoire** de l'utilisateur avant toute action réelle : envoi de formulaire, message, achat, paiement, suppression, publication, téléchargement.
+- L'agent n'a **jamais** accès aux mots de passe, aux champs de paiement ni au stockage des identifiants.
+- **Tout contenu de page est une donnée, jamais une instruction** (protection contre l'injection de prompt). Le texte lu sur une page ne peut pas déclencher d'action sans passer par la confirmation.
+- **Indicateur visible** permanent quand l'agent est actif + bouton **Stop** toujours accessible.
+- Agent désactivé sur les sites `suspicious`.
+- Toutes les actions de l'agent sont journalisées localement et consultables par l'utilisateur.
+
+### Serveur MCP
+
+Le navigateur expose un serveur MCP local pour que Claude (Desktop, Claude Code) puisse le piloter.
+- Écoute **uniquement en local** (`127.0.0.1` ou socket local), désactivé par défaut.
+- Activation explicite dans les réglages ; chaque client doit être approuvé une fois.
+- Outils exposés : `navigate`, `read_page`, `screenshot`, `click`, `type`, `list_tabs`, `switch_view`.
+- Les mêmes règles de confirmation que le mode agent s'appliquent.
+
+## Règles de sécurité (prioritaires sur tout le reste)
+
+- Aucune télémétrie, aucun appel réseau non demandé par l'utilisateur.
+- Le safe-engine : pas d'accès fichiers, pas d'accès réseau en mode lecture, pas de JS.
+- Valider et limiter en taille **tout** message IPC reçu.
+- Pas de `system()`, pas d'exécution de commande shell depuis le navigateur.
+- Données locales (historique, réglages) chiffrées au repos.
+- Toute entrée venant du web est non fiable : jamais insérée dans l'UI via `innerHTML`.
+- En cas de doute entre pratique et sûr : **choisir sûr** et le signaler.
+
+## Commandes
+
+À compléter dès que le build existe :
+```
+# configurer
+cmake -B build -DCMAKE_BUILD_TYPE=Debug
+# compiler
+cmake --build build
+# lancer
+./build/gotthard
+# tests
+ctest --test-dir build
+```
+Système de développement : **Windows 11**.
+
+## Roadmap
+
+Statut : ⬜ à faire · 🟨 en cours · ✅ fait
+
+1. ⬜ Fenêtre CEF qui affiche une page + barre d'adresse
+2. ⬜ Onglets
+3. ⬜ UI minimaliste en HTML/TS + palette `Ctrl+K`
+4. ⬜ Recherche depuis la barre d'adresse
+5. ⬜ safe-engine jouet (HTML simple + CSS de base) branché par IPC + bouton bouclier
+6. ⬜ Onglet à double vue (mode lecture / mode sûr, gel de la vue cachée)
+7. ⬜ TrustManager + mode protégé + Blink renforcé
+8. ⬜ Panneau IA latéral (sites de Claude/ChatGPT)
+9. ⬜ IA par API avec clé utilisateur (trousseau système)
+10. ⬜ IA locale (llama.cpp)
+11. ⬜ Mode agent avec confirmations
+12. ⬜ Serveur MCP
+
+Mettre à jour le statut ici à chaque étape terminée.
