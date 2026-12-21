@@ -43,14 +43,14 @@ Nom de code : `gotthard`. Développeur principal : débutant-intermédiaire en C
 - **browser-core** : C++20, CEF (binaires précompilés de Spotify CDN), CMake.
 - **ui/** : l'interface du navigateur (onglets, barre d'adresse, palette, panneau IA) est une page web interne en HTML/CSS/TypeScript, affichée dans une vue CEF privilégiée. Elle communique avec le core via `CefMessageRouter`. Elle ne charge **jamais** de contenu distant.
 - **safe-engine** : notre moteur de rendu, en Rust (`gotthard-safe.exe`), lancé par le core dans une sandbox Windows (AppContainer LPAC + job object, voir [docs/0003-safe-engine-sandbox.md](docs/0003-safe-engine-sandbox.md)). Reçoit du HTML, renvoie une image. **N'exécute jamais de JavaScript.**
-- **Communication** : core ↔ safe-engine uniquement par IPC (messages sérialisés, schéma strict, taille limitée). Le safe-engine ne peut **jamais** envoyer de commande au core, seulement des événements (`navigate_request`, `switch_to_blink`, `ready`).
+- **Communication** : core ↔ safe-engine uniquement par IPC (messages sérialisés, schéma strict, taille limitée). Le safe-engine ne peut **jamais** envoyer de commande au core, seulement des événements (`ready`, `pong`, `loaded`, `frame`, `navigate_request`). Toute demande du moteur est revalidée par le core.
 
 ### Structure des dossiers
 
 ```
 /core            C++ : main, TabManager, TrustManager, AgentController, McpServer
 /ui              TypeScript/HTML/CSS : interface du navigateur
-/safe-engine     notre moteur de rendu (Rust ou C++)
+/safe-engine     notre moteur de rendu (Rust)
 /shared          schémas IPC (format des messages)
 /third_party     CEF et dépendances (ne jamais modifier)
 /docs            décisions d'architecture (un fichier par décision importante)
@@ -67,6 +67,7 @@ Chaque onglet contient une vue Blink et une vue Safe. Bascule instantanée dans 
   - *Mode sûr* : le core retélécharge l'URL sans cookies ni session et passe le HTML au safe-engine (qui n'a jamais de réseau).
 - **Safe → Blink** : réaffiche la vue Blink existante, ou la charge si elle n'existe pas (avertissement si le site est suspect).
 - **Vue cachée gelée** (pas de JS, pas de média). Après un délai, libérée de la mémoire ; on garde l'URL et la position de défilement.
+- Implémenté (étape 5) : bouclier, `Ctrl+Maj+S` et commande de palette ; la vue sûre utilise pour l'instant toujours le *mode sûr*. Mode lecture et gel : étape 6.
 
 ### Deux modes de navigation
 
@@ -87,13 +88,13 @@ Chaque onglet contient une vue Blink et une vue Safe. Bascule instantanée dans 
 ### Recherche
 
 - La barre d'adresse sert aussi de barre de recherche.
-- Dans le safe-engine : moteurs compatibles sans JS (`html.duckduckgo.com`, Swisscows).
+- Dans le safe-engine : moteurs compatibles sans JS (`html.duckduckgo.com`, Swisscows). *Pas encore fait : une recherche en vue sûre utilise l'adresse normale du moteur.*
 - Moteur par défaut configurable. Jamais Google par défaut.
 - Implémenté (étape 4) : DuckDuckGo par défaut, liste fixe de moteurs dans la palette, `? texte` force une recherche ; réglage chiffré (voir [docs/0002-reglages-chiffres.md](docs/0002-reglages-chiffres.md)).
 
 ### Interface minimaliste
 
-- **Visible en permanence, et rien d'autre** : onglets, barre d'adresse/recherche, bouclier, bouton IA.
+- **Visible en permanence, et rien d'autre** : onglets, barre d'adresse/recherche, bouclier, bouton IA (affiché à partir de l'étape 8).
 - **Palette de commandes `Ctrl+K`** : toutes les actions y sont accessibles par recherche textuelle.
 - Chaque nouvelle fonctionnalité doit d'abord être une commande de la palette. Ajouter un élément visible à l'écran demande une justification.
 - Design sobre, mode clair/sombre, animations courtes.
@@ -127,7 +128,7 @@ Le navigateur expose un serveur MCP local pour que Claude (Desktop, Claude Code)
 ## Règles de sécurité (prioritaires sur tout le reste)
 
 - Aucune télémétrie, aucun appel réseau non demandé par l'utilisateur.
-- Le safe-engine : pas d'accès fichiers, jamais d'accès réseau, pas de JS (garanti par la sandbox, vérifié par `ctest`).
+- Le safe-engine : pas d'accès fichiers, jamais d'accès réseau (garanti par la sandbox, vérifié par `ctest`), pas de JS (il ne contient aucun moteur JavaScript).
 - Valider et limiter en taille **tout** message IPC reçu.
 - Pas de `system()`, pas d'exécution de commande shell depuis le navigateur.
 - Données locales (historique, réglages) chiffrées au repos.
