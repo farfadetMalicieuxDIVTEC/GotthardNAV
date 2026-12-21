@@ -160,7 +160,7 @@ Statut : ⬜ à faire · 🟨 en cours · ✅ fait
 
 1. ✅ Fenêtre CEF qui affiche une page + barre d'adresse
    - Point ouvert : 2 connexions au démarrage restent à supprimer (vérification « mode IA » vers `www.google.com`, liée au moteur de recherche par défaut de Chromium ; sonde DNS-over-HTTPS vers le résolveur du système).
-2. ⬜ Onglets
+2. ✅ Onglets
 3. ⬜ UI minimaliste en HTML/TS + palette `Ctrl+K`
 4. ⬜ Recherche depuis la barre d'adresse
 5. ⬜ safe-engine jouet (HTML simple + CSS de base) branché par IPC + bouton bouclier
