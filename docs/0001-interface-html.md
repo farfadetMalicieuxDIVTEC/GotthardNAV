@@ -40,7 +40,8 @@ Test effectué (étape 3) : une page web servie en local tente `gotthardQuery`, 
 | `subscribe` | `page`: `"toolbar"` \| `"palette"` | requête *persistante* : reçoit l'état et les événements |
 | `new_tab`, `next_tab`, `prev_tab` | — | onglets |
 | `close_tab`, `activate_tab` | `id`: entier | onglet donné |
-| `navigate` | `input`: chaîne | le core normalise et n'accepte que http/https |
+| `navigate` | `input`: chaîne | le core décide : adresse http/https, recherche, ou refus (étape 4, `address_input.cc`) |
+| `set_search_engine` | `id`: chaîne | moteur de la liste fixe (`search_engines.cc`), enregistré chiffré (voir [0002](0002-reglages-chiffres.md)) |
 | `reload`, `back`, `forward` | — | onglet actif |
 | `focus_address` | — | focus sur la barre d'adresse |
 | `palette_close` / `palette_dismiss` | — | cache la palette (avec / sans rendre le focus à la page) |
@@ -51,7 +52,9 @@ Toute commande lancée depuis la palette la referme.
 **Core → interface** (réponses à `subscribe`) :
 
 ```json
-{"type": "state", "state": {"tabs": [{"id": 1, "title": "…", "url": "…", "active": true}]}}
+{"type": "state", "state": {"tabs": [{"id": 1, "title": "…", "url": "…", "active": true}],
+                            "searchEngine": "duckduckgo",
+                            "searchEngines": [{"id": "duckduckgo", "name": "DuckDuckGo"}]}}
 {"type": "focus_address"}
 {"type": "palette_open"}
 ```

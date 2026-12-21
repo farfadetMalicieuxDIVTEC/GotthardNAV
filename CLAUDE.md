@@ -89,6 +89,7 @@ Chaque onglet contient une vue Blink et une vue Safe. Bascule instantanée dans 
 - La barre d'adresse sert aussi de barre de recherche.
 - Dans le safe-engine : moteurs compatibles sans JS (`html.duckduckgo.com`, Swisscows).
 - Moteur par défaut configurable. Jamais Google par défaut.
+- Implémenté (étape 4) : DuckDuckGo par défaut, liste fixe de moteurs dans la palette, `? texte` force une recherche ; réglage chiffré (voir [docs/0002-reglages-chiffres.md](docs/0002-reglages-chiffres.md)).
 
 ### Interface minimaliste
 
@@ -143,7 +144,7 @@ cmake --preset debug
 cmake --build --preset debug
 # lancer
 .\build\Debug\gotthard.exe
-# tests (pas encore de tests)
+# tests (code C++ pur : barre d'adresse, moteurs de recherche)
 ctest --test-dir build
 ```
 Système de développement : **Windows 11**, Build Tools Visual Studio 2022 (MSVC), Node.js + npm (compilation de l'interface), VS Code + extensions C/C++ et CMake Tools.
@@ -164,7 +165,7 @@ Statut : ⬜ à faire · 🟨 en cours · ✅ fait
    - Point ouvert : 2 connexions au démarrage restent à supprimer (vérification « mode IA » vers `www.google.com`, liée au moteur de recherche par défaut de Chromium ; sonde DNS-over-HTTPS vers le résolveur du système).
 2. ✅ Onglets
 3. ✅ UI minimaliste en HTML/TS + palette `Ctrl+K`
-4. ⬜ Recherche depuis la barre d'adresse
+4. ✅ Recherche depuis la barre d'adresse
 5. ⬜ safe-engine jouet (HTML simple + CSS de base) branché par IPC + bouton bouclier
 6. ⬜ Onglet à double vue (mode lecture / mode sûr, gel de la vue cachée)
 7. ⬜ TrustManager + mode protégé + Blink renforcé
