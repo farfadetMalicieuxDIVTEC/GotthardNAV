@@ -39,8 +39,16 @@ function tabCommands(state: UiState): PaletteItem[] {
     }));
 }
 
+function searchEngineCommands(state: UiState): PaletteItem[] {
+  return state.searchEngines.map((engine) => ({
+    label: `Moteur de recherche : ${engine.name}`,
+    hint: engine.id === state.searchEngine ? "actif" : "",
+    command: { cmd: "set_search_engine", id: engine.id } as Command,
+  }));
+}
+
 export function buildItems(state: UiState): PaletteItem[] {
-  return [...staticCommands(state), ...tabCommands(state)];
+  return [...staticCommands(state), ...tabCommands(state), ...searchEngineCommands(state)];
 }
 
 // Minuscules, sans accents : « recharger » trouve « Recharger ».

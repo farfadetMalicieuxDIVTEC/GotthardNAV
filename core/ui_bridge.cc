@@ -3,10 +3,14 @@
 #include <initializer_list>
 #include <optional>
 
+#include "include/base/cef_logging.h"
 #include "include/cef_parser.h"
 #include "include/cef_values.h"
 #include "include/wrapper/cef_helpers.h"
 
+#include "core/address_input.h"
+#include "core/search_engines.h"
+#include "core/settings.h"
 #include "core/ui_resources.h"
 #include "core/url_input.h"
 
@@ -82,6 +86,26 @@ std::string EventJson(const std::string& type) {
   CefRefPtr<CefValue> value = CefValue::Create();
   value->SetDictionary(event);
   return CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+}
+
+// SECURITY: transforme la saisie de la barre d'adresse en URL à charger.
+// L'URL finale (adresse tapée ou URL de recherche) est toujours revalidée
+// par l'analyseur de CEF : http/https uniquement.
+std::optional<std::string> AddressInputToUrl(const std::string& input) {
+  const AddressInput address = ClassifyAddressInput(input);
+  switch (address.kind) {
+    case AddressKind::kUrl:
+      return NormalizeWebUrl(address.value);
+    case AddressKind::kSearch: {
+      const SearchEngine* engine =
+          FindSearchEngine(CurrentSettings().search_engine);
+      return NormalizeWebUrl(BuildSearchUrl(
+          engine ? *engine : DefaultSearchEngine(), address.value));
+    }
+    case AddressKind::kRefused:
+      break;
+  }
+  return std::nullopt;
 }
 
 }  // namespace
@@ -188,6 +212,7 @@ std::string UiBridge::Execute(Page page, CefRefPtr<CefDictionaryValue> message) 
 
   int tab_id = 0;
   std::string input;
+  std::string engine_id;
   if (kSimpleCommands.count(cmd)) {
     if (!HasExactKeys(message, {"cmd"})) {
       return "champs inattendus";
@@ -201,6 +226,12 @@ std::string UiBridge::Execute(Page page, CefRefPtr<CefDictionaryValue> message) 
     if (!HasExactKeys(message, {"cmd", "input"}) ||
         !GetString(message, "input", &input)) {
       return "adresse invalide";
+    }
+  } else if (cmd == "set_search_engine") {
+    if (!HasExactKeys(message, {"cmd", "id"}) ||
+        !GetString(message, "id", &engine_id) ||
+        !FindSearchEngine(engine_id)) {
+      return "moteur de recherche inconnu";
     }
   } else {
     return "commande inconnue";
@@ -222,13 +253,18 @@ std::string UiBridge::Execute(Page page, CefRefPtr<CefDictionaryValue> message) 
   } else if (cmd == "prev_tab") {
     tab_manager_->ActivateNextTab(false);
   } else if (cmd == "navigate") {
-    // SECURITY: c'est le core, pas l'interface, qui décide si l'adresse est
-    // acceptable (http/https uniquement).
-    std::optional<std::string> url = NormalizeAddressInput(input);
+    // SECURITY: c'est le core, pas l'interface, qui décide si la saisie est
+    // une adresse, une recherche, ou doit être refusée.
+    std::optional<std::string> url = AddressInputToUrl(input);
     if (!url) {
       return "refusée";
     }
     tab_manager_->LoadInActiveTab(*url);
+  } else if (cmd == "set_search_engine") {
+    if (!SetSearchEngine(engine_id)) {
+      LOG(WARNING) << "Moteur de recherche changé, mais non enregistré";
+    }
+    BroadcastState();
   } else if (cmd == "reload") {
     tab_manager_->ReloadActiveTab();
   } else if (cmd == "back") {
@@ -305,8 +341,19 @@ std::string UiBridge::StateJson() const {
       tabs->SetDictionary(index++, item);
     }
   }
+  CefRefPtr<CefListValue> engines = CefListValue::Create();
+  size_t engine_index = 0;
+  for (const SearchEngine& engine : SearchEngines()) {
+    CefRefPtr<CefDictionaryValue> item = CefDictionaryValue::Create();
+    item->SetString("id", std::string(engine.id));
+    item->SetString("name", std::string(engine.name));
+    engines->SetDictionary(engine_index++, item);
+  }
+
   CefRefPtr<CefDictionaryValue> state = CefDictionaryValue::Create();
   state->SetList("tabs", tabs);
+  state->SetString("searchEngine", CurrentSettings().search_engine);
+  state->SetList("searchEngines", engines);
 
   CefRefPtr<CefDictionaryValue> event = CefDictionaryValue::Create();
   event->SetString("type", "state");

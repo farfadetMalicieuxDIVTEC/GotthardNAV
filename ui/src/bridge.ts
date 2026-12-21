@@ -11,9 +11,18 @@ export interface TabInfo {
   active: boolean;
 }
 
+export interface SearchEngineInfo {
+  id: string;
+  name: string;
+}
+
 export interface UiState {
   tabs: TabInfo[];
+  searchEngine: string;              // identifiant du moteur actif
+  searchEngines: SearchEngineInfo[]; // moteurs proposés
 }
+
+export const EMPTY_STATE: UiState = { tabs: [], searchEngine: "", searchEngines: [] };
 
 // Messages envoyés par le core.
 export type CoreEvent =
@@ -28,7 +37,8 @@ export type Command =
   | { cmd: "activate_tab"; id: number }
   | { cmd: "next_tab" }
   | { cmd: "prev_tab" }
-  | { cmd: "navigate"; input: string }
+  | { cmd: "navigate"; input: string }   // adresse ou recherche : le core décide
+  | { cmd: "set_search_engine"; id: string }
   | { cmd: "reload" }
   | { cmd: "back" }
   | { cmd: "forward" }
@@ -83,6 +93,14 @@ function isTabInfo(value: unknown): value is TabInfo {
   );
 }
 
+function isSearchEngineInfo(value: unknown): value is SearchEngineInfo {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const engine = value as Record<string, unknown>;
+  return typeof engine["id"] === "string" && typeof engine["name"] === "string";
+}
+
 function parseEvent(text: string): CoreEvent | null {
   let data: unknown;
   try {
@@ -98,10 +116,14 @@ function parseEvent(text: string): CoreEvent | null {
     case "state": {
       const state = event["state"] as Record<string, unknown> | undefined;
       const tabs = state?.["tabs"];
-      if (!Array.isArray(tabs) || !tabs.every(isTabInfo)) {
+      const searchEngine = state?.["searchEngine"];
+      const searchEngines = state?.["searchEngines"];
+      if (!Array.isArray(tabs) || !tabs.every(isTabInfo) ||
+          typeof searchEngine !== "string" ||
+          !Array.isArray(searchEngines) || !searchEngines.every(isSearchEngineInfo)) {
         return null;
       }
-      return { type: "state", state: { tabs } };
+      return { type: "state", state: { tabs, searchEngine, searchEngines } };
     }
     case "focus_address":
       return { type: "focus_address" };

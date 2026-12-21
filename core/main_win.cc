@@ -8,32 +8,13 @@
 
 #include <windows.h>
 
-#include <shlobj.h>
-
 #include <string>
 
 #include "include/cef_app.h"
 #include "include/cef_sandbox_win.h"
 
 #include "core/app.h"
-
-namespace {
-
-// Dossier du profil : %LOCALAPPDATA%\gotthard\Profile.
-// Retourne une chaîne vide en cas d'échec (CEF utilisera alors un profil
-// temporaire en mémoire, rien n'est écrit sur le disque).
-std::wstring GetProfileDirectory() {
-  PWSTR local_app_data = nullptr;
-  std::wstring result;
-  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT,
-                                     nullptr, &local_app_data))) {
-    result = std::wstring(local_app_data) + L"\\gotthard\\Profile";
-  }
-  CoTaskMemFree(local_app_data);
-  return result;
-}
-
-}  // namespace
+#include "core/paths.h"
 
 // Appelée par bootstrap.exe (voir cef_sandbox_win.h).
 int RunWinMain(HINSTANCE hInstance,
@@ -67,7 +48,9 @@ int RunWinMain(HINSTANCE hInstance,
   settings.persist_session_cookies = false;
 
   // Profil et journal dans le dossier de l'utilisateur, jamais à côté de l'exe.
-  const std::wstring profile_dir = GetProfileDirectory();
+  // En cas d'échec (chaîne vide), CEF utilise un profil temporaire en mémoire
+  // et rien n'est écrit sur le disque.
+  const std::wstring profile_dir = gotthard::GetProfileDirectory();
   if (!profile_dir.empty()) {
     CefString(&settings.root_cache_path) = profile_dir;
     CefString(&settings.cache_path) = profile_dir;

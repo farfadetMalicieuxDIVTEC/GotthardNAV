@@ -113,6 +113,8 @@ add_custom_command(
 # gotthard : notre code, compilé en DLL chargée par bootstrap.exe
 #
 set(GOTTHARD_SOURCES
+  core/address_input.cc
+  core/address_input.h
   core/app.cc
   core/app.h
   core/client.cc
@@ -122,6 +124,12 @@ set(GOTTHARD_SOURCES
   core/main_win.cc
   core/main_window.cc
   core/main_window.h
+  core/paths.cc
+  core/paths.h
+  core/search_engines.cc
+  core/search_engines.h
+  core/settings.cc
+  core/settings.h
   core/tab_manager.cc
   core/tab_manager.h
   core/ui_bridge.cc
@@ -144,8 +152,9 @@ target_link_libraries(gotthard
   libcef_lib
   libcef_dll_wrapper
   ${CEF_STANDARD_LIBS}
-  shell32.lib  # SHGetKnownFolderPath
+  shell32.lib  # SHGetKnownFolderPath, SHCreateDirectoryExW
   ole32.lib    # CoTaskMemFree
+  crypt32.lib  # DPAPI (CryptProtectData) pour les réglages chiffrés
 )
 
 # Copie des binaires et ressources CEF à côté de gotthard.dll.
@@ -157,3 +166,17 @@ COPY_SINGLE_FILE(gotthard "${CEF_BINARY_DIR_RELEASE}/bootstrap.exe" "${CEF_TARGE
 
 # Droits nécessaires à la sandbox Windows (processus isolés « LPAC »).
 SET_LPAC_ACLS(gotthard)
+
+# --- Tests ---------------------------------------------------------------
+# Tests du code C++ pur (sans CEF) : analyse de la barre d'adresse et URLs
+# de recherche. Pas de framework de test (aucune dépendance) : voir
+# tests/address_input_test.cc. Lancer avec : ctest --test-dir build
+enable_testing()
+add_executable(gotthard_tests
+  tests/address_input_test.cc
+  core/address_input.cc
+  core/search_engines.cc
+)
+target_include_directories(gotthard_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(gotthard_tests PRIVATE /W4 /WX /utf-8 /std:c++20 /EHsc)
+add_test(NAME address_input COMMAND gotthard_tests)

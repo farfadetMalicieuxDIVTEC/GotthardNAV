@@ -4,8 +4,8 @@
 
 import { send, subscribe, type TabInfo, type UiState } from "./bridge.js";
 
-const PLACEHOLDER = "Saisir une adresse";
-const REFUSED = "Adresse refusée : seules les adresses http et https sont autorisées";
+const PLACEHOLDER = "Rechercher ou saisir une adresse";
+const REFUSED = "Adresse refusée : ce type d'adresse est bloqué (file:, javascript:, ...)";
 
 function getElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);

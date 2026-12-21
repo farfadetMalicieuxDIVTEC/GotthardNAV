@@ -5,14 +5,14 @@
 
 namespace gotthard {
 
-// Transforme le texte tapé dans la barre d'adresse en URL à charger.
+// SECURITY: fait analyser l'URL par CEF (même analyseur que Chromium) et
+// vérifie le schéma sur le résultat, pas sur le texte brut. Seuls http et
+// https avec un hôte sont acceptés.
 //
-// SECURITY: seuls les schémas http et https sont acceptés. Tout le reste
-// (file:, javascript:, data:, chrome:, devtools:, about:, ...) est refusé.
-// Un texte sans schéma (ex. "example.ch") devient "https://example.ch".
-//
-// Retourne std::nullopt si l'adresse est refusée ou invalide.
-std::optional<std::string> NormalizeAddressInput(const std::string& input);
+// Retourne l'URL normalisée, ou std::nullopt si elle est refusée.
+// Le tri « adresse ou recherche » est fait avant, par ClassifyAddressInput()
+// (address_input.h).
+std::optional<std::string> NormalizeWebUrl(const std::string& url);
 
 // SECURITY: vrai uniquement pour une URL http(s) complète et valide.
 // À utiliser avant toute navigation déclenchée depuis le core (le core a plus

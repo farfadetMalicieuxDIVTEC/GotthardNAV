@@ -3,6 +3,7 @@
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/main_window.h"
+#include "core/settings.h"
 #include "core/ui_resources.h"
 #include "core/ui_router.h"
 
@@ -45,6 +46,7 @@ void App::OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) {
 void App::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
   RegisterUiSchemeHandler();
+  LoadSettings();
   MainWindow::Create(kStartUrl);
 }
 

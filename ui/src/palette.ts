@@ -1,7 +1,7 @@
 // Palette de commandes (Ctrl+K), affichée par-dessus la page.
 // SECURITY: les titres d'onglets viennent du web : uniquement textContent.
 
-import { send, subscribe, type UiState } from "./bridge.js";
+import { EMPTY_STATE, send, subscribe, type UiState } from "./bridge.js";
 import { buildItems, filterItems, type PaletteItem } from "./commands.js";
 
 function getElement<T extends HTMLElement>(id: string): T {
@@ -15,7 +15,7 @@ function getElement<T extends HTMLElement>(id: string): T {
 const input = getElement<HTMLInputElement>("query");
 const results = getElement<HTMLUListElement>("results");
 
-let state: UiState = { tabs: [] };
+let state: UiState = EMPTY_STATE;
 let visibleItems: PaletteItem[] = [];
 let selected = 0;
 
