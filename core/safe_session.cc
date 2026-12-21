@@ -293,6 +293,7 @@ void SafeSession::ShowPage(const std::string& html) {
     return;
   }
   page_loaded_ = false;
+  page_url_ = url_;
   scroll_y_ = 0;
   document_height_ = 0;
   ++loads_pending_;
@@ -425,9 +426,10 @@ void SafeSession::OnEngineMessage(const std::string& type,
       return;
     }
     // SECURITY: le lien vient de la page. Le core le complète avec
-    // l'analyseur de Chromium puis n'accepte que http/https.
+    // l'analyseur de Chromium puis n'accepte que http/https. Base : la page
+    // affichée (url_ peut déjà être celle d'un chargement en cours).
     CefString resolved;
-    if (CefResolveURL(url_, href, resolved) && IsAllowedWebUrl(resolved.ToString())) {
+    if (CefResolveURL(page_url_, href, resolved) && IsAllowedWebUrl(resolved.ToString())) {
       Navigate(resolved.ToString());
     }
   } else {

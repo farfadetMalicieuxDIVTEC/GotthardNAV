@@ -91,6 +91,7 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   std::vector<std::string> history_;
   size_t history_index_ = 0;
   std::string url_;
+  std::string page_url_;  // Adresse de la page affichée (base des liens).
   std::string title_;
   SafeStatus status_ = SafeStatus::kIdle;
   std::string message_;
