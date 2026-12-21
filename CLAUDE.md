@@ -135,24 +135,31 @@ Le navigateur expose un serveur MCP local pour que Claude (Desktop, Claude Code)
 
 ## Commandes
 
-À compléter dès que le build existe :
 ```
-# configurer
-cmake -B build -DCMAKE_BUILD_TYPE=Debug
-# compiler
-cmake --build build
+# télécharger CEF (une seule fois, version figée dans le script)
+.\scripts\fetch-cef.ps1
+# configurer + compiler (presets CMake, générateur Ninja)
+cmake --preset debug
+cmake --build --preset debug
 # lancer
-./build/gotthard
-# tests
+.\build\Debug\gotthard.exe
+# tests (pas encore de tests)
 ctest --test-dir build
 ```
-Système de développement : **Windows 11**.
+Système de développement : **Windows 11**, Build Tools Visual Studio 2022 (MSVC), VS Code + extensions C/C++ et CMake Tools.
+Les commandes `cmake` doivent tourner dans un environnement MSVC : VS Code/CMake Tools le charge tout seul (preset « Debug (x64) ») ; en console, passer par `vcvars64.bat`.
+
+Notes de build :
+- CEF « minimal » ne fournit que des binaires Release ; notre code peut quand même être compilé en Debug.
+- Sandbox : `gotthard.exe` est le `bootstrap.exe` de CEF renommé, il charge `gotthard.dll` (notre code, point d'entrée `RunWinMain`).
+- Les options Chromium passées en ligne de commande sont ignorées (`command_line_args_disabled`) : les ajouter dans `App::OnBeforeCommandLineProcessing`.
 
 ## Roadmap
 
 Statut : ⬜ à faire · 🟨 en cours · ✅ fait
 
-1. ⬜ Fenêtre CEF qui affiche une page + barre d'adresse
+1. ✅ Fenêtre CEF qui affiche une page + barre d'adresse
+   - Point ouvert : 2 connexions au démarrage restent à supprimer (vérification « mode IA » vers `www.google.com`, liée au moteur de recherche par défaut de Chromium ; sonde DNS-over-HTTPS vers le résolveur du système).
 2. ⬜ Onglets
 3. ⬜ UI minimaliste en HTML/TS + palette `Ctrl+K`
 4. ⬜ Recherche depuis la barre d'adresse
