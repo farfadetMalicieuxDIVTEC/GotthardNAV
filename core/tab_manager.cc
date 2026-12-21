@@ -2,9 +2,10 @@
 
 #include <algorithm>
 
-#include "include/cef_app.h"
 #include "include/views/cef_browser_view_delegate.h"
 #include "include/wrapper/cef_helpers.h"
+
+#include "core/lifetime.h"
 
 namespace gotthard {
 
@@ -40,9 +41,7 @@ void TabManager::Shutdown() {
   observer_ = nullptr;
   client_ = nullptr;  // Casse le cycle Client <-> TabManager.
   tabs_.clear();
-  if (live_browsers_ == 0) {
-    CefQuitMessageLoop();
-  }
+  lifetime::QuitWhenAllBrowsersClosed();
 }
 
 int TabManager::CreateTab(const std::string& url, bool activate) {
@@ -138,6 +137,33 @@ void TabManager::LoadInActiveTab(const std::string& url) {
   }
 }
 
+void TabManager::ReloadActiveTab() {
+  CefRefPtr<CefBrowser> browser = GetActiveBrowser();
+  if (browser) {
+    browser->Reload();
+  }
+}
+
+void TabManager::GoBackInActiveTab() {
+  CefRefPtr<CefBrowser> browser = GetActiveBrowser();
+  if (browser && browser->CanGoBack()) {
+    browser->GoBack();
+  }
+}
+
+void TabManager::GoForwardInActiveTab() {
+  CefRefPtr<CefBrowser> browser = GetActiveBrowser();
+  if (browser && browser->CanGoForward()) {
+    browser->GoForward();
+  }
+}
+
+CefRefPtr<CefBrowser> TabManager::GetActiveBrowser() {
+  CEF_REQUIRE_UI_THREAD();
+  Tab* tab = FindTab(active_id_);
+  return tab ? tab->view->GetBrowser() : nullptr;
+}
+
 bool TabManager::TryCloseAllTabs() {
   CEF_REQUIRE_UI_THREAD();
   closing_window_ = true;
@@ -162,7 +188,6 @@ const Tab* TabManager::GetActiveTab() const {
 
 void TabManager::OnBrowserCreated(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
-  ++live_browsers_;
   CefRefPtr<CefBrowserView> view = CefBrowserView::GetForBrowser(browser);
   if (!view) {
     return;
@@ -218,7 +243,6 @@ bool TabManager::OnDoClose(CefRefPtr<CefBrowser> browser) {
 
 void TabManager::OnBrowserClosed(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
-  --live_browsers_;
   // Fermeture d'un onglet : il a déjà été retiré dans OnDoClose().
   // Fermeture de la fenêtre : la fenêtre détruit elle-même ses vues, on
   // oublie juste l'onglet, sans toucher à l'affichage.
@@ -228,10 +252,6 @@ void TabManager::OnBrowserClosed(CefRefPtr<CefBrowser> browser) {
                                return t.browser_id == browser_id;
                              }),
               tabs_.end());
-  // On ne quitte qu'une fois tous les navigateurs détruits.
-  if (shut_down_ && live_browsers_ == 0) {
-    CefQuitMessageLoop();
-  }
 }
 
 Tab* TabManager::FindTab(int tab_id) {

@@ -42,6 +42,74 @@ ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_RELEASE}" "${CEF_LIB_RELEASE}")
 SET_CEF_TARGET_OUT_DIR()
 
 #
+# Interface (ui/) : TypeScript compilé, puis tous les fichiers intégrés dans
+# gotthard.dll et servis par gotthard://ui/ (aucun fichier sur le disque).
+#
+set(UI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ui")
+set(UI_DIST "${CMAKE_CURRENT_BINARY_DIR}/ui-dist")
+
+find_program(NODE_EXECUTABLE node REQUIRED)
+find_program(NPM_EXECUTABLE NAMES npm.cmd npm REQUIRED)
+
+# Installe TypeScript (version figée par ui/package-lock.json) si besoin.
+if(NOT EXISTS "${UI_DIR}/node_modules/typescript/bin/tsc")
+  message(STATUS "Installation des dépendances de ui/ (npm ci)...")
+  execute_process(
+    COMMAND "${NPM_EXECUTABLE}" ci --no-audit --no-fund
+    WORKING_DIRECTORY "${UI_DIR}"
+    RESULT_VARIABLE npm_result)
+  if(NOT npm_result EQUAL 0)
+    message(FATAL_ERROR "npm ci a échoué dans ui/")
+  endif()
+endif()
+
+set(UI_TS_SOURCES
+  ui/src/bridge.ts
+  ui/src/commands.ts
+  ui/src/palette.ts
+  ui/src/toolbar.ts
+)
+set(UI_JS_OUTPUTS
+  "${UI_DIST}/bridge.js"
+  "${UI_DIST}/commands.js"
+  "${UI_DIST}/palette.js"
+  "${UI_DIST}/toolbar.js"
+)
+add_custom_command(
+  OUTPUT ${UI_JS_OUTPUTS}
+  COMMAND "${NODE_EXECUTABLE}" "${UI_DIR}/node_modules/typescript/bin/tsc"
+          -p "${UI_DIR}/tsconfig.json" --outDir "${UI_DIST}"
+  DEPENDS ${UI_TS_SOURCES} ui/tsconfig.json
+  COMMENT "Compilation du TypeScript de l'interface"
+  VERBATIM)
+
+# SECURITY: liste blanche des fichiers servis par gotthard://ui/.
+# Format : chemin_servi|chemin_sur_disque
+set(UI_EMBEDDED_FILES
+  "toolbar.html|${UI_DIR}/toolbar.html"
+  "palette.html|${UI_DIR}/palette.html"
+  "style.css|${UI_DIR}/style.css"
+  "bridge.js|${UI_DIST}/bridge.js"
+  "commands.js|${UI_DIST}/commands.js"
+  "palette.js|${UI_DIST}/palette.js"
+  "toolbar.js|${UI_DIST}/toolbar.js"
+)
+set(UI_LIST_FILE "${CMAKE_CURRENT_BINARY_DIR}/ui_files.txt")
+string(REPLACE ";" "\n" ui_list_content "${UI_EMBEDDED_FILES}")
+file(WRITE "${UI_LIST_FILE}" "${ui_list_content}\n")
+
+set(UI_RESOURCES_CC "${CMAKE_CURRENT_BINARY_DIR}/ui_resources_data.cc")
+add_custom_command(
+  OUTPUT "${UI_RESOURCES_CC}"
+  COMMAND "${CMAKE_COMMAND}" -DLIST_FILE=${UI_LIST_FILE}
+          -DOUTPUT=${UI_RESOURCES_CC}
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_ui.cmake"
+  DEPENDS ${UI_JS_OUTPUTS} ui/toolbar.html ui/palette.html ui/style.css
+          cmake/embed_ui.cmake "${UI_LIST_FILE}"
+  COMMENT "Intégration des fichiers de l'interface"
+  VERBATIM)
+
+#
 # gotthard : notre code, compilé en DLL chargée par bootstrap.exe
 #
 set(GOTTHARD_SOURCES
@@ -49,15 +117,23 @@ set(GOTTHARD_SOURCES
   core/app.h
   core/client.cc
   core/client.h
+  core/lifetime.cc
+  core/lifetime.h
   core/main_win.cc
   core/main_window.cc
   core/main_window.h
   core/tab_manager.cc
   core/tab_manager.h
-  core/tab_strip.cc
-  core/tab_strip.h
+  core/ui_bridge.cc
+  core/ui_bridge.h
+  core/ui_client.cc
+  core/ui_client.h
+  core/ui_resources.cc
+  core/ui_resources.h
+  core/ui_router.h
   core/url_input.cc
   core/url_input.h
+  "${UI_RESOURCES_CC}"
 )
 
 add_library(gotthard SHARED ${GOTTHARD_SOURCES})

@@ -1,0 +1,213 @@
+/* Interface gotthard : sobre, clair/sombre selon Windows, animations courtes. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f3;
+  --bg-raised: #ffffff;
+  --fg: #1f1f1f;
+  --fg-muted: #6b6b6b;
+  --border: #d6d6d6;
+  --hover: rgba(0, 0, 0, 0.06);
+  --accent: #c8102e;          /* Rouge suisse, utilisé avec parcimonie. */
+  --focus: #2b6cd4;
+  --radius: 6px;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1c;
+    --bg-raised: #2a2a2a;
+    --fg: #e8e8e8;
+    --fg-muted: #9a9a9a;
+    --border: #3a3a3a;
+    --hover: rgba(255, 255, 255, 0.08);
+    --focus: #6ea0ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.3 var(--font);
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* ---------- Barre du haut ---------- */
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 34px;
+  padding: 4px 6px 0;
+  overflow: hidden;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 60px;
+  max-width: 220px;
+  flex: 0 1 220px;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  color: var(--fg-muted);
+  cursor: default;
+  transition: background-color 80ms ease;
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab.active {
+  background: var(--bg-raised);
+  color: var(--fg);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.tab-title {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tab-close,
+.new-tab {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  font-size: 15px;
+  color: var(--fg-muted);
+}
+
+.tab-close:hover,
+.new-tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.new-tab {
+  margin: 0 0 4px 2px;
+}
+
+.address-row {
+  padding: 5px 8px 6px;
+  background: var(--bg-raised);
+}
+
+.address {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px var(--font);
+  outline: none;
+  user-select: text;
+}
+
+.address:focus {
+  border-color: var(--focus);
+  background: var(--bg-raised);
+}
+
+.address::placeholder {
+  color: var(--fg-muted);
+}
+
+/* ---------- Palette de commandes ---------- */
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.palette-input {
+  margin: 10px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--focus);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px var(--font);
+  outline: none;
+  user-select: text;
+}
+
+.palette-results {
+  flex: 1;
+  margin: 0;
+  padding: 0 6px 8px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.palette-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  cursor: default;
+}
+
+.palette-item.selected {
+  background: var(--hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.palette-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.palette-hint {
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.palette-empty {
+  padding: 10px;
+  color: var(--fg-muted);
+}

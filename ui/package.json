@@ -1,0 +1,9 @@
+{
+  "name": "gotthard-ui",
+  "private": true,
+  "description": "Interface du navigateur gotthard (compilée puis intégrée dans gotthard.dll)",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "typescript": "7.1.2"
+  }
+}

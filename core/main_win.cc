@@ -43,8 +43,12 @@ int RunWinMain(HINSTANCE hInstance,
                cef_version_info_t* version_info) {
   CefMainArgs main_args(hInstance);
 
+  // Même objet App dans tous les processus : le schéma gotthard:// doit être
+  // déclaré partout, et le canal de l'interface vit dans le processus de rendu.
+  CefRefPtr<gotthard::App> app(new gotthard::App());
+
   // Les sous-processus (rendu, GPU, ...) s'arrêtent ici.
-  const int exit_code = CefExecuteProcess(main_args, nullptr, sandbox_info);
+  const int exit_code = CefExecuteProcess(main_args, app.get(), sandbox_info);
   if (exit_code >= 0) {
     return exit_code;
   }
@@ -71,7 +75,6 @@ int RunWinMain(HINSTANCE hInstance,
   }
   settings.log_severity = LOGSEVERITY_WARNING;
 
-  CefRefPtr<gotthard::App> app(new gotthard::App());
   if (!CefInitialize(main_args, settings, app.get(), sandbox_info)) {
     return CefGetExitCode();
   }

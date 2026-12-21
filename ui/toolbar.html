@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <!-- SECURITY: aucun contenu distant, aucun script en ligne. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>gotthard</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="toolbar.js"></script>
+</head>
+<body class="toolbar">
+  <div id="tabs" class="tabs" role="tablist" aria-label="Onglets"></div>
+  <div class="address-row">
+    <input id="address" class="address" type="text" spellcheck="false" autocomplete="off"
+           placeholder="Saisir une adresse" aria-label="Adresse">
+  </div>
+</body>
+</html>

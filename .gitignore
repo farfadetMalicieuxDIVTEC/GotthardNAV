@@ -6,6 +6,10 @@
 /third_party/cef/
 /third_party/cef-download/
 
+# Interface : dépendances npm et sortie de compilation
+/ui/node_modules/
+/ui/dist/
+
 # Éditeurs
 /.vs/
 *.user

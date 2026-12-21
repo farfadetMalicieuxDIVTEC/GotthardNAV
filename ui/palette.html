@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <!-- SECURITY: aucun contenu distant, aucun script en ligne. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Palette de commandes</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="palette.js"></script>
+</head>
+<body class="palette">
+  <input id="query" class="palette-input" type="text" spellcheck="false" autocomplete="off"
+         placeholder="Rechercher une commande ou un onglet…" aria-label="Commande"
+         role="combobox" aria-controls="results" aria-expanded="true">
+  <ul id="results" class="palette-results" role="listbox"></ul>
+</body>
+</html>

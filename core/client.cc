@@ -1,11 +1,15 @@
 #include "core/client.h"
 
+#include <algorithm>
+#include <cctype>
 #include <string>
 
 #include "include/base/cef_callback.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
+#include "core/lifetime.h"
+#include "core/ui_resources.h"
 #include "core/url_input.h"
 
 namespace gotthard {
@@ -42,7 +46,7 @@ bool Client::OnBeforePopup(CefRefPtr<CefBrowser> browser,
                            int popup_id,
                            const CefString& target_url,
                            const CefString& target_frame_name,
-                           WindowOpenDisposition target_disposition,
+                           CefLifeSpanHandler::WindowOpenDisposition target_disposition,
                            bool user_gesture,
                            const CefPopupFeatures& popupFeatures,
                            CefWindowInfo& windowInfo,
@@ -65,8 +69,30 @@ bool Client::OnBeforePopup(CefRefPtr<CefBrowser> browser,
   return true;  // true = annuler la création de la pop-up.
 }
 
+bool Client::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
+                            CefRefPtr<CefFrame> frame,
+                            CefRefPtr<CefRequest> request,
+                            bool user_gesture,
+                            bool is_redirect) {
+  CEF_REQUIRE_UI_THREAD();
+  // SECURITY: un onglet web ne peut jamais afficher une page de l'interface
+  // (gotthard://), même via un lien, une redirection ou un cadre.
+  const std::string url = request->GetURL().ToString();
+  const std::string prefix = std::string(kUiScheme) + ":";
+  if (url.size() >= prefix.size() &&
+      std::equal(prefix.begin(), prefix.end(), url.begin(),
+                 [](char a, char b) {
+                   return std::tolower(static_cast<unsigned char>(a)) ==
+                          std::tolower(static_cast<unsigned char>(b));
+                 })) {
+    return true;  // true = navigation annulée.
+  }
+  return false;
+}
+
 void Client::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
+  lifetime::OnBrowserCreated();
   tab_manager_->OnBrowserCreated(browser);
 }
 
@@ -78,6 +104,7 @@ bool Client::DoClose(CefRefPtr<CefBrowser> browser) {
 void Client::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
   tab_manager_->OnBrowserClosed(browser);
+  lifetime::OnBrowserClosed();
 }
 
 }  // namespace gotthard

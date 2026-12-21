@@ -56,6 +56,9 @@ class TabManager : public virtual CefBaseRefCounted {
   void ActivateTab(int tab_id);
   void ActivateNextTab(bool forward);
   void LoadInActiveTab(const std::string& url);
+  void ReloadActiveTab();
+  void GoBackInActiveTab();
+  void GoForwardInActiveTab();
 
   // Fermeture de la fenêtre : demande la fermeture de tous les onglets.
   // Retourne true quand la fenêtre peut effectivement se fermer.
@@ -76,6 +79,7 @@ class TabManager : public virtual CefBaseRefCounted {
  private:
   Tab* FindTab(int tab_id);
   Tab* FindTabByBrowser(CefRefPtr<CefBrowser> browser);
+  CefRefPtr<CefBrowser> GetActiveBrowser();
   void RemoveTab(int tab_id);
 
   TabManagerObserver* observer_;  // Mis à nullptr par Shutdown().
@@ -83,7 +87,6 @@ class TabManager : public virtual CefBaseRefCounted {
   std::vector<Tab> tabs_;
   int active_id_ = 0;
   int next_id_ = 1;
-  int live_browsers_ = 0;         // Navigateurs pas encore détruits.
   bool closing_window_ = false;   // La fenêtre entière est en train de fermer.
   bool shut_down_ = false;
 

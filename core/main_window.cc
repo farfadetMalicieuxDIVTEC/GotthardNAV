@@ -2,31 +2,35 @@
 
 #include <windows.h>
 
-#include <optional>
+#include <algorithm>
 
 #include "include/views/cef_box_layout.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_browser_view_delegate.h"
 #include "include/views/cef_fill_layout.h"
+#include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_panel.h"
-#include "include/views/cef_textfield_delegate.h"
 #include "include/views/cef_window.h"
 #include "include/views/cef_window_delegate.h"
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/client.h"
 #include "core/tab_manager.h"
-#include "core/tab_strip.h"
-#include "core/url_input.h"
+#include "core/ui_bridge.h"
+#include "core/ui_client.h"
+#include "core/ui_resources.h"
 
 namespace gotthard {
 
 namespace {
 
 constexpr char kAppName[] = "gotthard";
-constexpr char kAddressPlaceholder[] = "Saisir une adresse";
-constexpr char kAddressRefused[] =
-    "Adresse refusée : seules les adresses http et https sont autorisées";
 constexpr int kDefaultWidth = 1280;
 constexpr int kDefaultHeight = 800;
+constexpr int kToolbarHeight = 76;   // Onglets (34) + adresse (41) + bordure.
+constexpr int kPaletteWidth = 640;
+constexpr int kPaletteHeight = 380;
+constexpr int kPaletteMargin = 24;
 
 // Commandes des raccourcis clavier.
 enum Command {
@@ -34,43 +38,41 @@ enum Command {
   kCommandCloseTab,
   kCommandNextTab,
   kCommandPreviousTab,
+  kCommandPalette,
+  kCommandFocusAddress,
 };
 
-// Barre d'adresse : charge l'adresse tapée dans l'onglet actif (Entrée).
-class AddressBarDelegate : public CefTextfieldDelegate {
+// Vue d'une page de l'interface : taille fixe, style Alloy (sans interface
+// Chrome).
+class UiViewDelegate : public CefBrowserViewDelegate {
  public:
-  explicit AddressBarDelegate(CefRefPtr<TabManager> tab_manager)
-      : tab_manager_(tab_manager) {}
+  explicit UiViewDelegate(const CefSize& size) : size_(size) {}
 
-  bool OnKeyboardEvent(CefRefPtr<CefTextfield> textfield,
-                       const CefKeyboardInputEvent& event) override {
-    if (event.type != CEF_KEY_EVENT_RAWKEYDOWN ||
-        event.windows_key_code != VK_RETURN) {
-      return false;  // Les autres touches gardent leur comportement normal.
-    }
+  CefSize GetPreferredSize(CefRefPtr<CefView> view) override { return size_; }
 
-    std::optional<std::string> url =
-        NormalizeAddressInput(textfield->GetText().ToString());
-    if (!url) {
-      // On vide le champ pour afficher le message d'erreur à la place.
-      SetTextfieldText(textfield, "");
-      textfield->SetPlaceholderText(kAddressRefused);
-      return true;
-    }
-
-    textfield->SetPlaceholderText(kAddressPlaceholder);
-    tab_manager_->LoadInActiveTab(*url);
-    return true;
+  cef_runtime_style_t GetBrowserRuntimeStyle() override {
+    return CEF_RUNTIME_STYLE_ALLOY;
   }
 
  private:
-  CefRefPtr<TabManager> tab_manager_;
+  CefSize size_;
 
-  IMPLEMENT_REFCOUNTING(AddressBarDelegate);
+  IMPLEMENT_REFCOUNTING(UiViewDelegate);
 };
 
-// Fenêtre : place les vues, gère les raccourcis, et suit les onglets.
-class WindowDelegate : public CefWindowDelegate, public TabManagerObserver {
+CefRefPtr<CefBrowserView> CreateUiView(CefRefPtr<CefClient> client,
+                                       const char* url,
+                                       const CefSize& size) {
+  CefBrowserSettings settings;
+  return CefBrowserView::CreateBrowserView(client, url, settings, nullptr,
+                                           nullptr, new UiViewDelegate(size));
+}
+
+// Fenêtre : place les vues, gère les raccourcis, suit les onglets et exécute
+// les actions demandées par l'interface.
+class WindowDelegate : public CefWindowDelegate,
+                       public TabManagerObserver,
+                       public UiBridgeDelegate {
  public:
   explicit WindowDelegate(const std::string& start_url)
       : start_url_(start_url) {}
@@ -81,20 +83,20 @@ class WindowDelegate : public CefWindowDelegate, public TabManagerObserver {
     window_ = window;
     tab_manager_ = new TabManager(this);
     tab_manager_->SetClient(new Client(tab_manager_));
+    ui_client_ = new UiClient(tab_manager_, this);
 
-    // Disposition verticale : onglets, adresse (hauteur fixe), puis la page
-    // qui prend toute la place restante (flex à 1).
+    // Disposition verticale : barre du haut (hauteur fixe), puis la page qui
+    // prend toute la place restante (flex à 1).
     CefBoxLayoutSettings layout_settings;
     layout_settings.horizontal = false;
     CefRefPtr<CefBoxLayout> layout = window->SetToBoxLayout(layout_settings);
 
-    tab_strip_ = TabStrip::Create(tab_manager_);
-    window->AddChildView(tab_strip_);
-
-    address_bar_ =
-        CefTextfield::CreateTextfield(new AddressBarDelegate(tab_manager_));
-    address_bar_->SetPlaceholderText(kAddressPlaceholder);
-    window->AddChildView(address_bar_);
+    // Attention : une taille avec une dimension à 0 est considérée « vide » et
+    // ignorée par Views. La largeur est de toute façon étirée par la
+    // disposition.
+    toolbar_ = CreateUiView(ui_client_, kToolbarUrl,
+                            CefSize(kDefaultWidth, kToolbarHeight));
+    window->AddChildView(toolbar_);
 
     // Zone des pages : toutes les vues Blink sont empilées ici, seule celle
     // de l'onglet actif est visible.
@@ -103,12 +105,20 @@ class WindowDelegate : public CefWindowDelegate, public TabManagerObserver {
     window->AddChildView(content_);
     layout->SetFlexForView(content_, 1);
 
+    // Palette : ajoutée en dernier pour être au-dessus de tout le reste.
+    palette_ = CreateUiView(ui_client_, kPaletteUrl,
+                            CefSize(kPaletteWidth, kPaletteHeight));
+    palette_overlay_ =
+        window->AddOverlayView(palette_, CEF_DOCKING_MODE_CUSTOM, true);
+
     // SECURITY: raccourcis en haute priorité : la page ne les reçoit pas et
     // ne peut donc pas les bloquer (ex. empêcher la fermeture d'un onglet).
     window->SetAccelerator(kCommandNewTab, 'T', false, true, false, true);
     window->SetAccelerator(kCommandCloseTab, 'W', false, true, false, true);
     window->SetAccelerator(kCommandNextTab, VK_TAB, false, true, false, true);
     window->SetAccelerator(kCommandPreviousTab, VK_TAB, true, true, false, true);
+    window->SetAccelerator(kCommandPalette, 'K', false, true, false, true);
+    window->SetAccelerator(kCommandFocusAddress, 'L', false, true, false, true);
 
     window->SetTitle(kAppName);
     window->CenterWindow(CefSize(kDefaultWidth, kDefaultHeight));
@@ -118,17 +128,21 @@ class WindowDelegate : public CefWindowDelegate, public TabManagerObserver {
   }
 
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
+    ui_client_->bridge()->Shutdown();
     tab_manager_->Shutdown();
     tab_manager_ = nullptr;
-    tab_strip_ = nullptr;
-    address_bar_ = nullptr;
+    ui_client_ = nullptr;
+    palette_overlay_ = nullptr;
+    palette_ = nullptr;
+    toolbar_ = nullptr;
     content_ = nullptr;
     window_ = nullptr;
   }
 
   bool CanClose(CefRefPtr<CefWindow> window) override {
-    // On laisse d'abord chaque onglet se fermer proprement (événements
-    // "beforeunload" des pages). La fenêtre se fermera ensuite.
+    // On laisse chaque onglet se fermer proprement (événements
+    // "beforeunload" des pages). Les vues de l'interface n'en ont pas
+    // besoin : elles sont détruites avec la fenêtre (cas prévu par CEF).
     return tab_manager_->TryCloseAllTabs();
   }
 
@@ -146,8 +160,21 @@ class WindowDelegate : public CefWindowDelegate, public TabManagerObserver {
       case kCommandPreviousTab:
         tab_manager_->ActivateNextTab(false);
         return true;
+      case kCommandPalette:
+        TogglePalette();
+        return true;
+      case kCommandFocusAddress:
+        HidePalette();
+        FocusAddressBar();
+        return true;
       default:
         return false;
+    }
+  }
+
+  void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& new_bounds) override {
+    if (palette_overlay_ && palette_overlay_->IsVisible()) {
+      PositionPalette();
     }
   }
 
@@ -159,46 +186,83 @@ class WindowDelegate : public CefWindowDelegate, public TabManagerObserver {
 
   void OnTabCreated(const Tab& tab) override {
     content_->AddChildView(tab.view);
-    TabStrip::Update(tab_strip_, tab_manager_);
+    ui_client_->bridge()->BroadcastState();
   }
 
   void OnTabRemoved(const Tab& tab) override {
     content_->RemoveChildView(tab.view);
-    TabStrip::Update(tab_strip_, tab_manager_);
+    ui_client_->bridge()->BroadcastState();
   }
 
   void OnTabUpdated(const Tab& tab) override {
-    TabStrip::Update(tab_strip_, tab_manager_);
+    ui_client_->bridge()->BroadcastState();
     if (tab.id == tab_manager_->active_tab_id()) {
-      ShowActiveTab(tab, /*force_address=*/false);
+      UpdateTitle(tab);
     }
   }
 
   void OnActiveTabChanged(const Tab* previous, const Tab& active) override {
-    TabStrip::Update(tab_strip_, tab_manager_);
-    ShowActiveTab(active, /*force_address=*/true);
-    // Nouvel onglet : on tape directement l'adresse. Sinon : la page.
-    if (active.url.empty()) {
-      address_bar_->RequestFocus();
-    } else {
-      active.view->RequestFocus();
+    ui_client_->bridge()->BroadcastState();
+    UpdateTitle(active);
+    FocusActiveTab();
+  }
+
+  void OnAllTabsClosed() override { window_->Close(); }
+
+  // --- UiBridgeDelegate ---
+
+  void HidePalette() override {
+    if (palette_overlay_ && palette_overlay_->IsVisible()) {
+      palette_overlay_->SetVisible(false);
     }
   }
 
-  void OnAllTabsClosed() override {
-    window_->Close();
+  void FocusAddressBar() override {
+    toolbar_->RequestFocus();
+    ui_client_->bridge()->SendEvent(UiBridge::Page::kToolbar, "focus_address");
   }
+
+  void FocusActiveTab() override {
+    const Tab* active = tab_manager_->GetActiveTab();
+    if (!active) {
+      return;
+    }
+    // Nouvel onglet : on tape directement l'adresse. Sinon : la page.
+    if (active->url.empty()) {
+      FocusAddressBar();
+    } else {
+      active->view->RequestFocus();
+    }
+  }
+
+  void CloseWindow() override { window_->Close(); }
 
  private:
-  // Met à jour la barre d'adresse et le titre de la fenêtre.
-  void ShowActiveTab(const Tab& tab, bool force_address) {
-    // Ne pas écraser ce que l'utilisateur est en train de taper : la barre
-    // d'adresse ne change que si l'adresse de la page a vraiment changé
-    // (ou si on vient de changer d'onglet).
-    if (force_address || tab.url != shown_url_) {
-      SetTextfieldText(address_bar_, tab.url);
-      shown_url_ = tab.url;
+  void TogglePalette() {
+    if (palette_overlay_->IsVisible()) {
+      HidePalette();
+      FocusActiveTab();
+      return;
     }
+    PositionPalette();
+    palette_overlay_->SetVisible(true);
+    palette_->RequestFocus();
+    ui_client_->bridge()->SendEvent(UiBridge::Page::kPalette, "palette_open");
+  }
+
+  // Centre la palette horizontalement, en haut de la zone des pages.
+  void PositionPalette() {
+    const CefRect area = content_->GetBounds();
+    const int width = std::min(kPaletteWidth, area.width - 2 * kPaletteMargin);
+    const int height = std::min(kPaletteHeight, area.height - 2 * kPaletteMargin);
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    palette_overlay_->SetBounds(CefRect(area.x + (area.width - width) / 2,
+                                        area.y + kPaletteMargin, width, height));
+  }
+
+  void UpdateTitle(const Tab& tab) {
     // Le titre vient de la page web : il n'est affiché que comme texte brut
     // dans la barre de titre native, jamais interprété.
     window_->SetTitle(tab.title.empty() ? std::string(kAppName)
@@ -206,29 +270,18 @@ class WindowDelegate : public CefWindowDelegate, public TabManagerObserver {
   }
 
   std::string start_url_;
-  std::string shown_url_;  // Adresse affichée dans la barre d'adresse.
   CefRefPtr<CefWindow> window_;
   CefRefPtr<TabManager> tab_manager_;
-  CefRefPtr<CefPanel> tab_strip_;
-  CefRefPtr<CefTextfield> address_bar_;
+  CefRefPtr<UiClient> ui_client_;
+  CefRefPtr<CefBrowserView> toolbar_;
   CefRefPtr<CefPanel> content_;
+  CefRefPtr<CefBrowserView> palette_;
+  CefRefPtr<CefOverlayController> palette_overlay_;
 
   IMPLEMENT_REFCOUNTING(WindowDelegate);
 };
 
 }  // namespace
-
-void SetTextfieldText(CefRefPtr<CefTextfield> textfield,
-                      const std::string& text) {
-  if (!text.empty()) {
-    textfield->SetText(text);
-    return;
-  }
-  textfield->SelectAll(false);
-  if (textfield->HasSelection()) {
-    textfield->ExecuteCommand(CEF_TFC_DELETE);
-  }
-}
 
 // static
 void MainWindow::Create(const std::string& start_url) {

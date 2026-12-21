@@ -1,0 +1,19 @@
+{
+  // Compilé par CMake vers build/ui-dist, puis intégré dans gotthard.dll.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "rootDir": "src",
+    "outDir": "dist",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": true,
+    "noEmitOnError": true,
+    "sourceMap": false
+  },
+  "include": ["src/**/*.ts"]
+}

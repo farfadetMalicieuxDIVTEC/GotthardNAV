@@ -3,6 +3,8 @@
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/main_window.h"
+#include "core/ui_resources.h"
+#include "core/ui_router.h"
 
 namespace gotthard {
 
@@ -36,9 +38,46 @@ void App::OnBeforeCommandLineProcessing(
   command_line->AppendSwitch("no-pings");  // pas de <a ping> (suivi de clics)
 }
 
+void App::OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) {
+  RegisterUiScheme(registrar);
+}
+
 void App::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
+  RegisterUiSchemeHandler();
   MainWindow::Create(kStartUrl);
+}
+
+void App::OnWebKitInitialized() {
+  renderer_router_ = CefMessageRouterRendererSide::Create(MakeUiRouterConfig());
+}
+
+void App::OnContextCreated(CefRefPtr<CefBrowser> browser,
+                           CefRefPtr<CefFrame> frame,
+                           CefRefPtr<CefV8Context> context) {
+  // SECURITY: la fonction gotthardQuery n'est injectée que dans le cadre
+  // principal des pages gotthard://ui/. Une page web ne la voit jamais
+  // (et le core vérifie de toute façon l'origine de chaque message).
+  if (renderer_router_ && frame->IsMain() &&
+      IsUiUrl(frame->GetURL().ToString())) {
+    renderer_router_->OnContextCreated(browser, frame, context);
+  }
+}
+
+void App::OnContextReleased(CefRefPtr<CefBrowser> browser,
+                            CefRefPtr<CefFrame> frame,
+                            CefRefPtr<CefV8Context> context) {
+  if (renderer_router_) {
+    renderer_router_->OnContextReleased(browser, frame, context);
+  }
+}
+
+bool App::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
+                                   CefRefPtr<CefFrame> frame,
+                                   CefProcessId source_process,
+                                   CefRefPtr<CefProcessMessage> message) {
+  return renderer_router_ && renderer_router_->OnProcessMessageReceived(
+                                 browser, frame, source_process, message);
 }
 
 }  // namespace gotthard
