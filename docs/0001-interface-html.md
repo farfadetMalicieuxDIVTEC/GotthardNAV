@@ -37,7 +37,7 @@ Test effectué (étape 3) : une page web servie en local tente `gotthardQuery`, 
 
 | `cmd` | Champs | Effet |
 |---|---|---|
-| `subscribe` | `page`: `"toolbar"` \| `"palette"` | requête *persistante* : reçoit l'état et les événements |
+| `subscribe` | `page`: `"toolbar"` \| `"palette"` \| `"safe"` | requête *persistante* : reçoit l'état et les événements |
 | `new_tab`, `next_tab`, `prev_tab` | — | onglets |
 | `close_tab`, `activate_tab` | `id`: entier | onglet donné |
 | `navigate` | `input`: chaîne | le core décide : adresse http/https, recherche, ou refus (étape 4, `address_input.cc`) |
@@ -45,19 +45,29 @@ Test effectué (étape 3) : une page web servie en local tente `gotthardQuery`, 
 | `reload`, `back`, `forward` | — | onglet actif |
 | `focus_address` | — | focus sur la barre d'adresse |
 | `palette_close` / `palette_dismiss` | — | cache la palette (avec / sans rendre le focus à la page) |
+| `toggle_safe_view` | — | bouclier : vue normale ⇄ vue sûre de l'onglet actif (refusé hors http/https) |
 | `quit` | — | ferme la fenêtre |
+| `safe_viewport` | `width`, `height` : 1–4096, `scale` : 50–400 | **page `safe.html` uniquement** : taille de la vue sûre en pixels réels |
+| `safe_scroll` | `delta` : ±10⁷ | **page `safe.html` uniquement** : défilement |
+| `safe_click` | `x`, `y` : 0–100 000 | **page `safe.html` uniquement** : clic (lien → navigation validée par le core) |
+
+Le core refuse les commandes `safe_*` venant d'une autre page, et toute autre commande venant de `safe.html`.
 
 Toute commande lancée depuis la palette la referme.
 
 **Core → interface** (réponses à `subscribe`) :
 
 ```json
-{"type": "state", "state": {"tabs": [{"id": 1, "title": "…", "url": "…", "active": true}],
+{"type": "state", "state": {"tabs": [{"id": 1, "title": "…", "url": "…", "active": true, "safe": false}],
                             "searchEngine": "duckduckgo",
                             "searchEngines": [{"id": "duckduckgo", "name": "DuckDuckGo"}]}}
 {"type": "focus_address"}
 {"type": "palette_open"}
+{"type": "safe_frame", "seq": 12}                       // page safe.html : nouvelle image
+{"type": "safe_status", "status": "loading", "message": ""}  // idle | loading | ready | error
 ```
+
+La page `safe.html` n'affiche qu'une image BMP produite par le safe-engine, servie par le core à `gotthard://ui/safe-frame.bmp?n=<seq>` (CSP `img-src 'self'`). Le HTML du site n'arrive jamais dans une vue de l'interface.
 
 ## Conséquences
 
