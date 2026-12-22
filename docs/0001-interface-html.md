@@ -30,6 +30,7 @@ L'interface du navigateur (onglets, barre d'adresse, palette `Ctrl+K`) doit êtr
 | Pages | CSP stricte (`default-src 'none'`, aucun script en ligne, `connect-src 'none'`), aussi en en-tête HTTP | `*.html`, `ui_resources.cc` |
 | Affichage | texte venant du web inséré avec `textContent` uniquement, jamais `innerHTML` | `ui/src/*.ts` |
 | Barre d'adresse | montre l'adresse de la page réellement à l'écran, y compris une page d'erreur ; après un téléchargement ou une navigation annulée, l'adresse demandée disparaît | `client.cc` (`OnLoadError`), `toolbar.ts` |
+| Identifiants dans une adresse | `http://nom:motdepasse@site/` s'affiche `http://site/`, dans la barre comme dans les onglets ; sinon `http://www.banque.ch@pirate.ch/` passerait pour le site de la banque | `url_input.cc` (`RemoveCredentials`) |
 
 Test effectué (étape 3) : une page web servie en local tente `gotthardQuery`, `cefQuery`, `fetch("gotthard://ui/…")`, un `<iframe>` vers l'interface et une navigation vers `gotthard://` : tout est bloqué.
 

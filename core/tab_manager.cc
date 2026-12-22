@@ -59,7 +59,7 @@ int TabManager::CreateTab(const std::string& url, bool activate) {
   Tab tab;
   tab.id = next_id_++;
   // La page vide n'est pas affichée comme une adresse.
-  tab.url = (url == kBlankUrl) ? std::string() : url;
+  tab.url = (url == kBlankUrl) ? std::string() : RemoveCredentials(url);
 
   CefBrowserSettings settings;
   tab.view = CefBrowserView::CreateBrowserView(
@@ -266,7 +266,8 @@ void TabManager::OnSnapshotReceived(CefRefPtr<CefBrowser> browser,
                                     const DomSnapshot& snapshot) {
   Tab* tab = FindTabByBrowser(browser);
   if (tab && tab->safe) {
-    tab->safe->OnSnapshotDone(url, snapshot);  // vérifie qu'elle est attendue
+    // Vérifie que cette copie est attendue.
+    tab->safe->OnSnapshotDone(RemoveCredentials(url), snapshot);
   }
 }
 
@@ -347,7 +348,7 @@ void TabManager::OnAddressChanged(CefRefPtr<CefBrowser> browser,
   if (!tab) {
     return;
   }
-  tab->url = (url == kBlankUrl) ? std::string() : url;
+  tab->url = (url == kBlankUrl) ? std::string() : RemoveCredentials(url);
   if (observer_) {
     observer_->OnTabUpdated(*tab);
   }
@@ -360,7 +361,7 @@ void TabManager::OnTitleChanged(CefRefPtr<CefBrowser> browser,
     return;
   }
   // Tant que la page n'a pas de titre, Chromium renvoie l'adresse.
-  tab->title = (title == kBlankUrl) ? std::string() : title;
+  tab->title = (title == kBlankUrl) ? std::string() : RemoveCredentials(title);
   if (observer_) {
     observer_->OnTabUpdated(*tab);
   }

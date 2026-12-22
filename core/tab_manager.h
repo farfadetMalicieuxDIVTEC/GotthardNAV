@@ -18,7 +18,7 @@ struct Tab {
   int id = 0;                          // Identifiant gotthard (1, 2, 3, ...).
   int browser_id = 0;                  // Identifiant CEF, connu après création.
   CefRefPtr<CefBrowserView> view;      // Vue Blink de l'onglet.
-  std::string url;                     // Adresse dans la vue Blink (vide : nouvel onglet).
+  std::string url;                     // Adresse dans la vue Blink, sans identifiants (vide : nouvel onglet).
   std::string title;                   // Titre dans la vue Blink, peut être vide.
   CefRefPtr<SafeSession> safe;         // Vue sûre, ou nullptr.
   bool safe_active = false;            // true : la vue sûre est affichée.

@@ -188,8 +188,9 @@ void SafeSession::Navigate(const std::string& url) {
   if (!normalized || !observer_) {
     return;
   }
-  AddToHistory(*normalized);
-  StartFetch(*normalized, 0);
+  const std::string address = RemoveCredentials(*normalized);
+  AddToHistory(address);
+  StartFetch(address, 0);
 }
 
 void SafeSession::Reload() {
@@ -348,10 +349,11 @@ void SafeSession::OnFetchDone(int fetch_id, const FetchResult& result) {
       SetStatus(SafeStatus::kError, "Redirection refusée par la vue sûre.");
       return;
     }
+    const std::string address = RemoveCredentials(resolved.ToString());
     if (!history_.empty()) {
-      history_[history_index_].url = resolved.ToString();
+      history_[history_index_].url = address;
     }
-    StartFetch(resolved.ToString(), fetch_redirects_ + 1);
+    StartFetch(address, fetch_redirects_ + 1);
     return;
   }
   if (result.too_large) {

@@ -42,4 +42,22 @@ bool IsAllowedWebUrl(const std::string& url) {
   return NormalizeWebUrl(url).has_value();
 }
 
+std::string RemoveCredentials(const std::string& url) {
+  CefURLParts parts;
+  if (url.empty() || !CefParseURL(url, parts)) {
+    return url;
+  }
+  CefString username(&parts.username);
+  CefString password(&parts.password);
+  if (username.empty() && password.empty()) {
+    return url;
+  }
+  username.clear();
+  password.clear();
+  CefString(&parts.spec).clear();  // Sinon CefCreateURL() la reprend telle quelle.
+  CefString result;
+  CefCreateURL(parts, result);  // En cas d'échec : aucune adresse.
+  return result.ToString();
+}
+
 }  // namespace gotthard
