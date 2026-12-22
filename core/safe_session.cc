@@ -24,6 +24,9 @@ namespace {
 // SECURITY: taille maximale d'une page téléchargée pour la vue sûre.
 constexpr size_t kMaxPageSize = safe_ipc::kMaxBinaryToEngine;
 constexpr int kMaxRedirects = 5;
+// Types que la vue sûre sait afficher (voir OnFetchDone()), annoncés au site :
+// certains refusent de répondre sans cet en-tête.
+constexpr char kAcceptedTypes[] = "text/html,application/xhtml+xml,text/plain;q=0.9";
 // Mode lecture : attente maximale de la copie, et nombre de copies gardées
 // pour « Page précédente » (5 Mio chacune au maximum).
 constexpr int64_t kSnapshotTimeoutMs = 10'000;
@@ -324,6 +327,7 @@ void SafeSession::StartFetch(const std::string& url, int redirects) {
   CefRefPtr<CefRequest> request = CefRequest::Create();
   request->SetURL(url);
   request->SetMethod("GET");
+  request->SetHeaderByName("Accept", kAcceptedTypes, true);
   request->SetFlags(UR_FLAG_DISABLE_CACHE | UR_FLAG_STOP_ON_REDIRECT);
   request_ = CefURLRequest::Create(request, new SafeFetcher(this, load_id_), nullptr);
 }
@@ -362,6 +366,9 @@ void SafeSession::OnFetchDone(int fetch_id, const FetchResult& result) {
     ShowPage(result.body, false);
   } else if (result.mime_type == "text/plain") {
     ShowPage("<pre>" + EscapeHtml(result.body) + "</pre>", false);
+  } else if (result.mime_type.empty()) {
+    SetStatus(SafeStatus::kError, "Le site n'a pas envoyé de page lisible (code HTTP " +
+                                      std::to_string(result.status) + ").");
   } else {
     // Le type vient du serveur : affiché en texte brut uniquement.
     SetStatus(SafeStatus::kError, "Ce type de contenu ne s'affiche pas en vue sûre : " +
