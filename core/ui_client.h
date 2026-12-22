@@ -2,7 +2,10 @@
 
 #include <memory>
 
+#include "include/base/cef_callback.h"
 #include "include/cef_client.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_message_router.h"
 
 #include "core/tab_manager.h"
@@ -81,7 +84,9 @@ class UiClient : public CefClient,
   CefRefPtr<CefMessageRouterBrowserSide> router_;
   std::unique_ptr<UiBridge> bridge_;
 
-  IMPLEMENT_REFCOUNTING(UiClient);
+  // Toujours détruit sur le thread UI (exigé par router_) : à la fermeture, la
+  // dernière référence peut être lâchée par le thread IO de CEF.
+  IMPLEMENT_REFCOUNTING_DELETE_ON_UIT(UiClient);
 };
 
 }  // namespace gotthard
