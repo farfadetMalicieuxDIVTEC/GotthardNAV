@@ -24,6 +24,23 @@ void OpenInNewTab(CefRefPtr<TabManager> tab_manager,
   tab_manager->CreateTab(url, activate);
 }
 
+// Ouvre dans un nouvel onglet un lien de la page.
+// SECURITY: seulement après un geste de l'utilisateur, et seulement vers une
+// adresse http(s). Un script seul n'ouvre jamais d'onglet.
+void OpenLinkInNewTab(CefRefPtr<TabManager> tab_manager,
+                      const std::string& url,
+                      cef_window_open_disposition_t disposition,
+                      bool user_gesture) {
+  if (!user_gesture || !IsAllowedWebUrl(url)) {
+    return;
+  }
+  // Clic du milieu ou Ctrl+clic : en arrière-plan. Sinon : au premier plan.
+  const bool activate = disposition != CEF_WOD_NEW_BACKGROUND_TAB;
+  // Création après la fin du callback en cours, pas pendant.
+  CefPostTask(TID_UI,
+              base::BindOnce(&OpenInNewTab, tab_manager, url, activate));
+}
+
 }  // namespace
 
 Client::Client(CefRefPtr<TabManager> tab_manager) : tab_manager_(tab_manager) {}
@@ -95,18 +112,26 @@ bool Client::OnBeforePopup(CefRefPtr<CefBrowser> browser,
                            CefRefPtr<CefDictionaryValue>& extra_info,
                            bool* no_javascript_access) {
   CEF_REQUIRE_UI_THREAD();
-  // SECURITY: aucune fenêtre pop-up n'est jamais créée. Un lien ouvert dans
-  // un nouvel onglet par un clic de l'utilisateur (target=_blank, clic du
-  // milieu) devient un onglet gotthard, seulement vers une adresse http(s).
-  // Les pop-ups ouvertes par un script sans clic sont bloquées.
-  if (user_gesture && IsAllowedWebUrl(target_url.ToString())) {
-    // Clic du milieu : en arrière-plan. Sinon : au premier plan.
-    const bool activate = target_disposition != CEF_WOD_NEW_BACKGROUND_TAB;
-    // Création après la fin de ce callback, pas pendant.
-    CefPostTask(TID_UI, base::BindOnce(&OpenInNewTab, tab_manager_,
-                                       target_url.ToString(), activate));
-  }
+  // SECURITY: aucune fenêtre pop-up n'est jamais créée. Un clic sur un lien
+  // target=_blank ouvre un onglet gotthard à la place.
+  OpenLinkInNewTab(tab_manager_, target_url.ToString(), target_disposition,
+                   user_gesture);
   return true;  // true = annuler la création de la pop-up.
+}
+
+bool Client::OnOpenURLFromTab(CefRefPtr<CefBrowser> browser,
+                              CefRefPtr<CefFrame> frame,
+                              const CefString& target_url,
+                              CefRequestHandler::WindowOpenDisposition target_disposition,
+                              bool user_gesture) {
+  CEF_REQUIRE_UI_THREAD();
+  if (target_disposition == CEF_WOD_CURRENT_TAB) {
+    return false;  // Navigation normale, dans cet onglet.
+  }
+  // Clic du milieu, Ctrl+clic ou Maj+clic sur un lien.
+  OpenLinkInNewTab(tab_manager_, target_url.ToString(), target_disposition,
+                   user_gesture);
+  return true;  // true = cet onglet garde sa page.
 }
 
 bool Client::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,

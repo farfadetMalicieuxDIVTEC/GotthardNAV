@@ -23,6 +23,7 @@ L'interface du navigateur (onglets, barre d'adresse, palette `Ctrl+K`) doit êtr
 | Schéma | `gotthard://` déclaré `DISPLAY_ISOLATED` : une page web ne peut ni l'afficher ni l'ouvrir | `ui_resources.cc` |
 | Serveur de fichiers | ne sert que les navigateurs dont le client est un `UiClient` ; liste blanche de fichiers | `ui_resources.cc` |
 | Onglets web | toute navigation vers `gotthard:` est annulée | `client.cc` (`OnBeforeBrowse`) |
+| Nouveaux onglets | un lien n'en ouvre un qu'après un geste de l'utilisateur (clic du milieu, Ctrl+clic, `target=_blank`) et vers http(s) ; jamais de fenêtre pop-up | `client.cc` (`OpenLinkInNewTab`) |
 | Rendu | `gotthardQuery` injectée uniquement dans le cadre principal des pages `gotthard://ui/` | `app.cc` (`OnContextCreated`) |
 | Core | chaque message : cadre principal + URL exacte d'une page connue, ≤ 16 Ko, JSON objet, liste blanche de commandes, clés exactes, types vérifiés | `ui_bridge.cc` |
 | Vues de l'interface | impossible de quitter `gotthard://ui/`, pas de pop-up, pas de menu contextuel, pas de glisser-déposer | `ui_client.cc` |
