@@ -297,7 +297,9 @@ void SafeSession::ShowPage(const std::string& html) {
   scroll_y_ = 0;
   document_height_ = 0;
   ++loads_pending_;
-  engine_->Send(R"({"type":"load"})", html);
+  // snapshot : false = page retéléchargée (mode sûr). Le mode lecture
+  // (étape 6) enverra true.
+  engine_->Send(R"({"type":"load","snapshot":false})", html);
 }
 
 void SafeSession::SetViewport(int width, int height, int scale) {

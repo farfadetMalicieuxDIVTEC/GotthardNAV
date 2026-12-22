@@ -411,6 +411,11 @@ fn parse_start_tag(text: &str, start: usize) -> (String, Vec<(String, String)>, 
                 ));
             }
         }
+        // SECURITY: gestionnaires d'événements (onclick, onload...) jamais
+        // conservés, même s'ils ne seraient de toute façon jamais exécutés.
+        if name.starts_with("on") {
+            continue;
+        }
         // Premier attribut gagnant (comme en HTML), nombre limité.
         if attributes.len() < MAX_ATTRIBUTES && !attributes.iter().any(|(n, _)| *n == name) {
             attributes.push((name, value));
@@ -548,6 +553,16 @@ mod tests {
         assert_eq!(document.attribute(1, "title"), Some("t \"q\""));
         assert_eq!(document.attribute(1, "data-x"), Some("y"));
         assert_eq!(document.attribute(1, "checked"), Some(""));
+    }
+
+    #[test]
+    fn event_handlers_are_dropped() {
+        let document = parse(r#"<a href=/x onclick="vol()" ONMOUSEOVER='x' title=t>l</a><body onload=x>"#);
+        assert_eq!(document.attribute(1, "onclick"), None);
+        assert_eq!(document.attribute(1, "onmouseover"), None);
+        assert_eq!(document.attribute(1, "title"), Some("t"));
+        let body = (0..document.nodes.len()).find(|&id| document.tag(id) == Some("body"));
+        assert_eq!(body.and_then(|id| document.attribute(id, "onload")), None);
     }
 
     #[test]

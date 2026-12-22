@@ -43,7 +43,7 @@ Implémentations : `core/safe_engine_ipc.{h,cc}` et `safe-engine/src/ipc.rs`, qu
 | `type` | Champs | Binaire | Effet |
 |---|---|---|---|
 | `ping` | `id` : entier ≥ 0 | non | le moteur répond `pong` avec le même `id` |
-| `load` | — | **oui** : le HTML (≤ 5 Mio, UTF-8 ou Latin-1) | remplace la page ; réponse `loaded` |
+| `load` | `snapshot` : booléen | **oui** : le HTML (≤ 5 Mio, UTF-8 ou Latin-1) | remplace la page ; réponse `loaded`. `snapshot` = `true` : copie du DOM de la vue normale (mode lecture), le contenu de `<noscript>` est masqué ; `false` : page retéléchargée (mode sûr) |
 | `render` | `width`, `height` : 1–4096 (pixels) ; `scroll_y` : 0–10 000 000 (pixels CSS) ; `scale` : 50–400 (pourcents) | non | dessine la zone visible ; réponse `frame` |
 | `click` | `x`, `y` : 0–100 000 (pixels CSS, dans la zone visible) | non | si un lien est là : `navigate_request` ; sinon aucune réponse |
 | `shutdown` | — | non | arrêt propre |

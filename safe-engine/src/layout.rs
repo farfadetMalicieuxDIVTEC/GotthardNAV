@@ -103,6 +103,23 @@ fn is_html_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c')
 }
 
+/// SECURITY: lien http/https ou relatif uniquement (pas de javascript:,
+/// data:, file:...). Le core revérifie de toute façon chaque lien demandé.
+fn is_web_or_relative(href: &str) -> bool {
+    // Comme les navigateurs : tabulations et retours à la ligne ignorés
+    // ("java\tscript:" = "javascript:").
+    let cleaned: String = href.chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect();
+    let cleaned = cleaned.trim_start_matches(|c: char| c <= ' ');
+    let scheme_end = cleaned.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')));
+    match scheme_end {
+        Some(end) if end > 0 && cleaned[end..].starts_with(':') && cleaned.as_bytes()[0].is_ascii_alphabetic() => {
+            let scheme = cleaned[..end].to_ascii_lowercase();
+            scheme == "http" || scheme == "https"
+        }
+        _ => true, // pas de schéma : lien relatif ("/page", "//site/page", "page")
+    }
+}
+
 fn width_value(width: Width, available: f32) -> Option<f32> {
     match width {
         Width::Auto => None,
@@ -242,7 +259,7 @@ impl<'a> Layouter<'a> {
 
     fn add_link(&mut self, href: &str) -> Option<usize> {
         let href = href.trim();
-        if href.is_empty() || href.starts_with('#') || href.len() > MAX_HREF_BYTES {
+        if href.is_empty() || href.starts_with('#') || href.len() > MAX_HREF_BYTES || !is_web_or_relative(href) {
             return None;
         }
         self.hrefs.push(href.to_owned());
@@ -549,5 +566,21 @@ pub fn layout(document: &Document, styles: &[Option<Style>], fonts: &mut Fonts, 
         items: layouter.items,
         links: layouter.links,
         hrefs: layouter.hrefs,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_web_or_relative;
+
+    #[test]
+    fn only_web_or_relative_links() {
+        for ok in ["https://a.ch/", "HTTP://a.ch", "/page", "//a.ch/x", "page.html", "?q=1", "a/b:c"] {
+            assert!(is_web_or_relative(ok), "{ok}");
+        }
+        for refused in ["javascript:alert(1)", "JaVaScRiPt:x", "java\tscript:x", "java\nscript:x",
+                        "data:text/html,x", "file:///C:/", "vbscript:x", "mailto:a@b.ch", "\u{1}javascript:x"] {
+            assert!(!is_web_or_relative(refused), "{refused:?}");
+        }
     }
 }

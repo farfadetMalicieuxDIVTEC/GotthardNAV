@@ -145,6 +145,14 @@ impl Message {
         Ok(())
     }
 
+    /// Booléen, sinon erreur.
+    pub fn get_bool(&self, name: &str) -> Result<bool, IpcError> {
+        self.fields
+            .get(name)
+            .and_then(Value::as_bool)
+            .ok_or(IpcError::InvalidFields)
+    }
+
     /// Entier positif ou nul (u64), sinon erreur.
     pub fn get_u64(&self, name: &str) -> Result<u64, IpcError> {
         self.fields

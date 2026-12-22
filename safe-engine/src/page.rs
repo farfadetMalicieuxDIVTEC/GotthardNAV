@@ -25,10 +25,20 @@ pub struct Page {
 }
 
 impl Page {
-    pub fn load(bytes: &[u8]) -> Page {
+    /// `snapshot` : la page est une copie du DOM de la vue normale (mode
+    /// lecture), où JavaScript était actif : le contenu de <noscript> n'y
+    /// était pas affiché, il ne l'est pas ici non plus.
+    pub fn load(bytes: &[u8], snapshot: bool) -> Page {
         let text = html::decode(bytes);
         let document = html::parse(&text);
-        let styles = style::compute(&document);
+        let mut styles = style::compute(&document);
+        if snapshot {
+            for (id, style) in styles.iter_mut().enumerate() {
+                if document.tag(id) == Some("noscript") {
+                    *style = None;
+                }
+            }
+        }
         Page { document, styles, layout: None, scroll_y: 0.0 }
     }
 
@@ -88,7 +98,7 @@ mod tests {
     }
 
     fn laid_out(html_text: &str, width: f32) -> Layout {
-        let page = Page::load(html_text.as_bytes());
+        let page = Page::load(html_text.as_bytes(), false);
         let mut fonts = Fonts::new();
         layout::layout(&page.document, &page.styles, &mut fonts, width)
     }
@@ -119,7 +129,7 @@ mod tests {
     #[test]
     fn links_are_found() {
         let page_html = "<p>avant <a href='/suite'>le lien</a> après</p>";
-        let mut page = Page::load(page_html.as_bytes());
+        let mut page = Page::load(page_html.as_bytes(), false);
         let mut fonts = Fonts::new();
         page.render(&mut fonts, 800, 600, 0, 1.0);
         let layout = page.layout.as_ref().unwrap();
@@ -130,12 +140,45 @@ mod tests {
     }
 
     #[test]
+    fn noscript_hidden_only_in_snapshots() {
+        let page_html = "<p>texte</p><noscript><p>sans JavaScript</p></noscript>";
+        let mut fonts = Fonts::new();
+        let texts = |page: &mut Page, fonts: &mut Fonts| -> String {
+            page.render(fonts, 400, 300, 0, 1.0);
+            page.layout
+                .as_ref()
+                .unwrap()
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Text { text, .. } => Some(text.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("|")
+        };
+        let mut downloaded = Page::load(page_html.as_bytes(), false);
+        assert_eq!(texts(&mut downloaded, &mut fonts), "texte|sans JavaScript");
+        let mut snapshot = Page::load(page_html.as_bytes(), true);
+        assert_eq!(texts(&mut snapshot, &mut fonts), "texte");
+    }
+
+    #[test]
+    fn javascript_links_are_not_clickable() {
+        let mut page = Page::load(b"<a href='javascript:vol()'>piege</a> <a href='/ok'>ok</a>", false);
+        let mut fonts = Fonts::new();
+        page.render(&mut fonts, 400, 300, 0, 1.0);
+        let layout = page.layout.as_ref().unwrap();
+        assert_eq!(layout.hrefs, vec!["/ok".to_owned()]);
+    }
+
+    #[test]
     fn long_link_over_many_lines_shares_its_address() {
         // Un lien de 8 Ko sur ~200 000 lignes : l'adresse n'est stockée
         // qu'une fois (avant : une copie par ligne, environ 1,6 Go).
         let href = "h".repeat(8000);
         let page_html = format!("<a href='{href}'>{}</a>", "mot ".repeat(200_000));
-        let mut page = Page::load(page_html.as_bytes());
+        let mut page = Page::load(page_html.as_bytes(), false);
         let mut fonts = Fonts::new();
         page.render(&mut fonts, 60, 100, 0, 1.0);
         let layout = page.layout.as_ref().unwrap();
@@ -153,7 +196,7 @@ mod tests {
 
     #[test]
     fn render_produces_expected_size_and_background() {
-        let mut page = Page::load(b"<body style='background:#102030'><p>x</p></body>");
+        let mut page = Page::load(b"<body style='background:#102030'><p>x</p></body>", false);
         let mut fonts = Fonts::new();
         let frame = page.render(&mut fonts, 200, 100, 0, 1.0);
         assert_eq!(frame.pixels.len(), 200 * 100 * 4);
@@ -162,7 +205,7 @@ mod tests {
 
     #[test]
     fn scroll_is_clamped() {
-        let mut page = Page::load(b"<p>court</p>");
+        let mut page = Page::load(b"<p>court</p>", false);
         let mut fonts = Fonts::new();
         let frame = page.render(&mut fonts, 400, 300, 50_000, 1.0);
         assert_eq!(frame.scroll_y, 0);
@@ -181,7 +224,7 @@ mod tests {
             "<table><tr><td>".repeat(1000),
         ];
         for page_html in pages {
-            let mut page = Page::load(page_html.as_bytes());
+            let mut page = Page::load(page_html.as_bytes(), false);
             let frame = page.render(&mut fonts, 800, 600, 0, 2.0);
             assert_eq!(frame.pixels.len(), 800 * 600 * 4);
         }
@@ -204,7 +247,7 @@ mod tests {
                 state ^= state << 17;
                 page_html.push_str(pieces[(state % pieces.len() as u64) as usize]);
             }
-            let mut page = Page::load(page_html.as_bytes());
+            let mut page = Page::load(page_html.as_bytes(), false);
             page.render(&mut fonts, 320, 240, (state % 500) as u32, 1.5);
         }
     }
@@ -226,7 +269,7 @@ mod tests {
             <hr><p style="text-align:center">Centré · <input placeholder="Rechercher"> <img alt="logo"></p>
             <pre>code   préformaté
     indenté</pre></body></html>"#;
-        let mut page = Page::load(sample.as_bytes());
+        let mut page = Page::load(sample.as_bytes(), false);
         let mut fonts = Fonts::new();
         let frame = page.render(&mut fonts, 800, 700, 0, 1.0);
         assert_eq!(page.title(), "Exemple");

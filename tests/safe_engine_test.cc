@@ -204,9 +204,14 @@ void TestEngineRejectsInvalidMessages() {
   ExpectProtocolError(
       safe_ipc::EncodeMessage(R"({"type":"click","x":1,"y":1})", {}, 1),
       "click avant load -> arrêt");
+  const uint8_t page[4] = {'<', 'p', '>', 'x'};
+  ExpectProtocolError(safe_ipc::EncodeMessage(R"({"type":"load"})", page, 16),
+                      "load sans snapshot -> arrêt");
+  ExpectProtocolError(safe_ipc::EncodeMessage(R"({"type":"load","snapshot":1})", page, 16),
+                      "load avec snapshot non booléen -> arrêt");
   {
     // HTML annoncé plus grand que 5 Mio : refusé avant toute allocation.
-    std::string header = safe_ipc::EncodeMessage(R"({"type":"load"})", {}, 1);
+    std::string header = safe_ipc::EncodeMessage(R"({"type":"load","snapshot":false})", {}, 1);
     const uint32_t too_big = safe_ipc::kMaxBinaryToEngine + 1;
     std::memcpy(header.data() + 4, &too_big, 4);
     ExpectProtocolError(header, "HTML trop grand -> arrêt");
@@ -243,7 +248,7 @@ void TestEngineRendering() {
       "<html><head><title>Titre \"test\"</title></head>"
       "<body style='margin:0'><p style='margin:0'><a href='/suite'>LIEN</a></p>"
       "<script>while(true){}</script></body></html>";
-  Check(SendWithBinary(in, R"({"type":"load"})", html), "load envoyé");
+  Check(SendWithBinary(in, R"({"type":"load","snapshot":false})", html), "load envoyé");
   auto loaded = ReadMessage(out);
   Check(Contains(loaded, R"("type":"loaded")") && Contains(loaded, R"(Titre \"test\")"),
         "page chargée, titre reçu");

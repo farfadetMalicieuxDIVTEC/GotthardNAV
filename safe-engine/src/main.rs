@@ -51,8 +51,10 @@ impl Engine {
             }
             "load" => {
                 // Le HTML de la page est dans les données binaires.
-                message.expect_fields(&[])?;
-                let page = Page::load(&message.binary);
+                // snapshot : copie du DOM de la vue normale (mode lecture).
+                message.expect_fields(&["snapshot"])?;
+                let snapshot = message.get_bool("snapshot")?;
+                let page = Page::load(&message.binary, snapshot);
                 let title = page.title().to_owned();
                 self.page = Some(page);
                 ipc::write_message(output, &json!({"type": "loaded", "title": title}), &[])?;
