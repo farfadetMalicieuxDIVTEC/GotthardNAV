@@ -345,7 +345,8 @@ impl<'a> Layouter<'a> {
                             "image" => self.push_text("[image]", gray, false, link, tokens),
                             _ => {
                                 let placeholder = document.attribute(node, "placeholder").unwrap_or("");
-                                let label = if value.is_empty() { placeholder } else { value };
+                                // SECURITY: un mot de passe n'est jamais dessiné.
+                                let label = if value.is_empty() || kind == "password" { placeholder } else { value };
                                 tokens.push(Token::Field {
                                     w: 180.0,
                                     h: text_style.size * 1.5,

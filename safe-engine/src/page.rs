@@ -164,6 +164,30 @@ mod tests {
     }
 
     #[test]
+    fn password_is_never_drawn() {
+        for kind in ["password", "PASSWORD", "Password"] {
+            let layout = laid_out(&format!("<input type={kind} value=secret placeholder=Code>"), 800.0);
+            assert_eq!(texts(&layout), ["Code"], "type={kind}");
+        }
+        assert_eq!(texts(&laid_out("<input type=text value=visible>", 800.0)), ["visible"]);
+    }
+
+    /// Format écrit par le core pour le mode lecture (core/snapshot_writer.cc).
+    #[test]
+    fn snapshot_from_core_is_readable() {
+        let page_html = "<html><head><title>L&quot;été</title><style>.n > b, .n { color: red }</style></head>\
+            <body><p class=\"n\">a &lt;b&gt; &amp; c<br><a href=\"https://example.ch/?a=1&amp;b=2\">lien</a></p>\
+            <textarea></textarea><img alt=\"Un lac\"><input type=\"submit\" value=\"OK\"></body></html>";
+        let mut page = Page::load(page_html.as_bytes(), true);
+        let mut fonts = Fonts::new();
+        page.render(&mut fonts, 800, 600, 0, 1.0);
+        assert_eq!(page.title(), "L\"été");
+        let layout = page.layout.as_ref().unwrap();
+        assert_eq!(texts(layout), ["a <b> & c", "lien", "[image : Un lac] [ OK ]"]);
+        assert_eq!(layout.hrefs, ["https://example.ch/?a=1&b=2"]);
+    }
+
+    #[test]
     fn javascript_links_are_not_clickable() {
         let mut page = Page::load(b"<a href='javascript:vol()'>piege</a> <a href='/ok'>ok</a>", false);
         let mut fonts = Fonts::new();
