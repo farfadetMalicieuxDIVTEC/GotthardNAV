@@ -73,6 +73,16 @@ int TabManager::CreateTab(const std::string& url, bool activate) {
   }
   if (activate || active_id_ == 0) {
     ActivateTab(tab.id);
+  } else {
+    // Onglet en arrière-plan. Chromium croit visible une page jamais montrée :
+    // elle tournerait à plein régime, et sa fenêtre de connexion serait
+    // invisible à l'ouverture de l'onglet. On montre donc la vue, à sa taille
+    // réelle, puis on la cache aussitôt : rien n'apparaît à l'écran.
+    if (CefRefPtr<CefView> parent = tab.view->GetParentView()) {
+      tab.view->SetSize(parent->GetSize());
+    }
+    tab.view->SetVisible(true);
+    tab.view->SetVisible(false);
   }
   return tab.id;
 }
