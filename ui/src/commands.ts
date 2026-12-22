@@ -26,6 +26,16 @@ function staticCommands(state: UiState): PaletteItem[] {
       hint: "Ctrl+Maj+S",
       command: { cmd: "toggle_safe_view" },
     },
+  );
+  // Depuis la vue normale d'une page uniquement : c'est elle qui est copiée.
+  if (active && active.url && !active.safe) {
+    items.push({
+      label: "Mode lecture (copie de la page, sans JavaScript)",
+      hint: "",
+      command: { cmd: "open_reader_view" },
+    });
+  }
+  items.push(
     { label: "Recharger la page", hint: "", command: { cmd: "reload" } },
     { label: "Page précédente", hint: "", command: { cmd: "back" } },
     { label: "Page suivante", hint: "", command: { cmd: "forward" } },

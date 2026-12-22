@@ -149,7 +149,14 @@ void TabManager::LoadInActiveTab(const std::string& url) {
 
 void TabManager::ReloadActiveTab() {
   if (SafeSession* safe = GetActiveSafeSession()) {
-    safe->Reload();
+    Tab* tab = FindTab(active_id_);
+    // Si la vue normale a changé de page entre-temps, plus rien à copier : la
+    // page est retéléchargée en mode sûr.
+    if (safe->reader_mode() && safe->url() == tab->url) {
+      RequestSnapshot(*tab);
+    } else {
+      safe->Reload();
+    }
     return;
   }
   CefRefPtr<CefBrowser> browser = GetActiveBrowser();
@@ -200,15 +207,11 @@ std::string TabManager::ToggleSafeView() {
     if (!IsAllowedWebUrl(tab->url)) {
       return "La vue sûre s'ouvre uniquement sur une page web (http ou https).";
     }
-    if (!tab->safe) {
-      tab->safe = new SafeSession(tab->id, this);
-    }
-    if (safe_width_ > 0 && safe_height_ > 0) {
-      tab->safe->SetViewport(safe_width_, safe_height_, safe_scale_);
-    }
-    // Mode sûr : la page est retéléchargée sans cookies ni session.
-    if (tab->safe->url() != tab->url) {
-      tab->safe->Navigate(tab->url);
+    // Mode sûr : la page est retéléchargée sans cookies ni session, même si
+    // la vue sûre en a déjà une copie (mode lecture).
+    SafeSession* safe = EnsureSafeSession(*tab);
+    if (safe->url() != tab->url || safe->reader_mode()) {
+      safe->Navigate(tab->url);
     }
     tab->safe_active = true;
     tab->view->SetVisible(false);
@@ -217,6 +220,54 @@ std::string TabManager::ToggleSafeView() {
     observer_->OnViewSwitched(*tab);
   }
   return std::string();
+}
+
+std::string TabManager::OpenReaderView() {
+  CEF_REQUIRE_UI_THREAD();
+  Tab* tab = FindTab(active_id_);
+  if (!tab) {
+    return "Aucun onglet";
+  }
+  if (tab->safe_active || !IsAllowedWebUrl(tab->url)) {
+    return "Le mode lecture s'ouvre depuis la vue normale d'une page web (http ou https).";
+  }
+  EnsureSafeSession(*tab);
+  RequestSnapshot(*tab);
+  tab->safe_active = true;
+  tab->view->SetVisible(false);
+  if (observer_) {
+    observer_->OnViewSwitched(*tab);
+  }
+  return std::string();
+}
+
+// Crée la vue sûre de l'onglet si besoin, à la taille actuelle.
+SafeSession* TabManager::EnsureSafeSession(Tab& tab) {
+  if (!tab.safe) {
+    tab.safe = new SafeSession(tab.id, this);
+  }
+  if (safe_width_ > 0 && safe_height_ > 0) {
+    tab.safe->SetViewport(safe_width_, safe_height_, safe_scale_);
+  }
+  return tab.safe.get();
+}
+
+// Mode lecture : demande une copie de la page de la vue normale. La réponse
+// arrive dans OnSnapshotReceived().
+void TabManager::RequestSnapshot(Tab& tab) {
+  const int id = tab.safe->BeginSnapshot(tab.url);
+  if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+    RequestDomSnapshot(browser->GetMainFrame(), id);
+  }
+}
+
+void TabManager::OnSnapshotReceived(CefRefPtr<CefBrowser> browser,
+                                    const std::string& url,
+                                    const DomSnapshot& snapshot) {
+  Tab* tab = FindTabByBrowser(browser);
+  if (tab && tab->safe) {
+    tab->safe->OnSnapshotDone(url, snapshot);  // vérifie qu'elle est attendue
+  }
 }
 
 void TabManager::SetSafeViewport(int width, int height, int scale) {

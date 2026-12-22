@@ -8,7 +8,7 @@ namespace gotthard {
 
 // Reçoit les événements des navigateurs (vues Blink) de tous les onglets et
 // les transmet au TabManager : changement d'adresse, de titre, ouverture de
-// pop-up, fermeture.
+// pop-up, fermeture, copie de la page (mode lecture).
 class Client : public CefClient,
                public CefDisplayHandler,
                public CefLifeSpanHandler,
@@ -20,6 +20,10 @@ class Client : public CefClient,
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
+                                CefRefPtr<CefFrame> frame,
+                                CefProcessId source_process,
+                                CefRefPtr<CefProcessMessage> message) override;
 
   // CefRequestHandler
   bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser,

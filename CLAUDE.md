@@ -67,7 +67,7 @@ Chaque onglet contient une vue Blink et une vue Safe. Bascule instantanée dans 
   - *Mode sûr* : le core retélécharge l'URL sans cookies ni session et passe le HTML au safe-engine (qui n'a jamais de réseau).
 - **Safe → Blink** : réaffiche la vue Blink existante, ou la charge si elle n'existe pas (avertissement si le site est suspect).
 - **Vue cachée gelée** (pas de JS, pas de média). Après un délai, libérée de la mémoire ; on garde l'URL et la position de défilement.
-- Implémenté (étape 5) : bouclier, `Ctrl+Maj+S` et commande de palette ; la vue sûre utilise pour l'instant toujours le *mode sûr*. Mode lecture et gel : étape 6.
+- Implémenté : bouclier et `Ctrl+Maj+S` (pour l'instant toujours en *mode sûr*), *mode lecture* par la palette (voir [docs/0004-mode-lecture.md](docs/0004-mode-lecture.md)). Reste à l'étape 6 : choix du mode avec le bouclier, gel de la vue cachée.
 
 ### Deux modes de navigation
 
@@ -145,7 +145,7 @@ cmake --preset debug
 cmake --build --preset debug
 # lancer
 .\build\Debug\gotthard.exe
-# tests (barre d'adresse, safe-engine en Rust, sandbox du safe-engine)
+# tests (barre d'adresse, mode lecture, safe-engine en Rust, sandbox du safe-engine)
 ctest --test-dir build
 ```
 Système de développement : **Windows 11**, Build Tools Visual Studio 2022 (MSVC), Node.js + npm (compilation de l'interface), Rust via rustup (safe-engine), VS Code + extensions C/C++ et CMake Tools.
@@ -169,7 +169,8 @@ Statut : ⬜ à faire · 🟨 en cours · ✅ fait
 3. ✅ UI minimaliste en HTML/TS + palette `Ctrl+K`
 4. ✅ Recherche depuis la barre d'adresse
 5. ✅ safe-engine jouet (HTML simple + CSS de base) branché par IPC + bouton bouclier
-6. ⬜ Onglet à double vue (mode lecture / mode sûr, gel de la vue cachée)
+6. 🟨 Onglet à double vue (mode lecture / mode sûr, gel de la vue cachée)
+   - Fait : mode lecture (commande de palette). Reste : choix lecture / sûr avec le bouclier, gel de la vue cachée.
 7. ⬜ TrustManager + mode protégé + Blink renforcé
 8. ⬜ Panneau IA latéral (sites de Claude/ChatGPT)
 9. ⬜ IA par API avec clé utilisateur (trousseau système)

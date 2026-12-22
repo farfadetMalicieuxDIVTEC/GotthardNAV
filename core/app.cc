@@ -2,6 +2,7 @@
 
 #include "include/wrapper/cef_helpers.h"
 
+#include "core/dom_snapshot.h"
 #include "core/main_window.h"
 #include "core/settings.h"
 #include "core/ui_resources.h"
@@ -78,6 +79,10 @@ bool App::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                    CefRefPtr<CefFrame> frame,
                                    CefProcessId source_process,
                                    CefRefPtr<CefProcessMessage> message) {
+  // Mode lecture : le core demande une copie de la page de cet onglet.
+  if (HandleDomSnapshotRequest(frame, source_process, message)) {
+    return true;
+  }
   return renderer_router_ && renderer_router_->OnProcessMessageReceived(
                                  browser, frame, source_process, message);
 }

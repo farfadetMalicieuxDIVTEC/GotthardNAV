@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <string>
 
 #include "include/base/cef_callback.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
+#include "core/dom_snapshot.h"
 #include "core/lifetime.h"
 #include "core/ui_resources.h"
 #include "core/url_input.h"
@@ -25,6 +27,24 @@ void OpenInNewTab(CefRefPtr<TabManager> tab_manager,
 }  // namespace
 
 Client::Client(CefRefPtr<TabManager> tab_manager) : tab_manager_(tab_manager) {}
+
+bool Client::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
+                                      CefRefPtr<CefFrame> frame,
+                                      CefProcessId source_process,
+                                      CefRefPtr<CefProcessMessage> message) {
+  CEF_REQUIRE_UI_THREAD();
+  // SECURITY: seul message accepté d'un onglet web : la copie de sa page pour
+  // le mode lecture. Son adresse est celle que connaît le core, jamais une
+  // adresse fournie par la page.
+  const std::optional<DomSnapshot> snapshot =
+      ParseDomSnapshotReply(frame, source_process, message);
+  if (!snapshot) {
+    return false;
+  }
+  tab_manager_->OnSnapshotReceived(browser, frame->GetURL().ToString(),
+                                   *snapshot);
+  return true;
+}
 
 void Client::OnAddressChange(CefRefPtr<CefBrowser> browser,
                              CefRefPtr<CefFrame> frame,

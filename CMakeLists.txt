@@ -123,6 +123,8 @@ set(GOTTHARD_SOURCES
   core/app.h
   core/client.cc
   core/client.h
+  core/dom_snapshot.cc
+  core/dom_snapshot.h
   core/lifetime.cc
   core/lifetime.h
   core/main_win.cc
@@ -142,6 +144,8 @@ set(GOTTHARD_SOURCES
   core/search_engines.h
   core/settings.cc
   core/settings.h
+  core/snapshot_writer.cc
+  core/snapshot_writer.h
   core/tab_manager.cc
   core/tab_manager.h
   core/ui_bridge.cc
@@ -215,6 +219,15 @@ add_executable(gotthard_tests
 target_include_directories(gotthard_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(gotthard_tests PRIVATE /W4 /WX /utf-8 /std:c++20 /EHsc)
 add_test(NAME address_input COMMAND gotthard_tests)
+
+# Mode lecture : nettoyage de la page copiée (C++ pur aussi).
+add_executable(gotthard_snapshot_tests
+  tests/snapshot_writer_test.cc
+  core/snapshot_writer.cc
+)
+target_include_directories(gotthard_snapshot_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(gotthard_snapshot_tests PRIVATE /W4 /WX /utf-8 /std:c++20 /EHsc)
+add_test(NAME snapshot_writer COMMAND gotthard_snapshot_tests)
 
 # Safe-engine : tests Rust (format IPC...) et test de la sandbox (le moteur
 # et la sonde sont réellement lancés dans l'AppContainer).

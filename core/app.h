@@ -7,7 +7,8 @@ namespace gotthard {
 
 // Application CEF, utilisée dans tous les processus :
 // - processus principal : crée la fenêtre une fois CEF prêt ;
-// - processus de rendu : branche le canal de l'interface (gotthard://ui/).
+// - processus de rendu : branche le canal de l'interface (gotthard://ui/) et
+//   copie la page d'un onglet pour le mode lecture.
 class App : public CefApp,
             public CefBrowserProcessHandler,
             public CefRenderProcessHandler {

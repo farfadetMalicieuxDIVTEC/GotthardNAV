@@ -29,6 +29,7 @@ Le safe-engine affiche des pages web **hostiles** avec notre propre code de rend
 ## Affichage dans gotthard (vue sûre)
 
 - **Une session par onglet** (`core/safe_session.cc`) : son propre processus `gotthard-safe.exe` sandboxé, son URL, son historique (précédent/suivant), son défilement. Le processus est arrêté quand l'onglet se ferme.
+- **Deux sources de pages** : le téléchargement par le core (mode sûr, ci-dessous) et la copie de la vue normale (mode lecture, voir [0004](0004-mode-lecture.md)).
 - **Téléchargement par le core** avec `CefURLRequest` : sans cookies ni identifiants enregistrés, sans cache, 5 Mio au maximum. Les redirections sont suivies à la main (5 au maximum), chacune revalidée (http/https uniquement). Seuls `text/html`, `application/xhtml+xml` et `text/plain` (affiché tel quel) sont acceptés.
 - **Une seule vue d'affichage** pour la fenêtre : la page interne `gotthard://ui/safe.html`, qui montre l'image de l'onglet actif. Elle transmet au core la taille, le défilement et les clics ; un clic sur un lien renvoie `navigate_request`, que le core résout et revalide avant de charger.
 - Le moteur rend la page en pixels réels de l'écran (`scale`), d'où un texte net sur les écrans haute densité.

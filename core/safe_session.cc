@@ -6,10 +6,12 @@
 #include <initializer_list>
 #include <optional>
 
+#include "include/base/cef_callback.h"
 #include "include/base/cef_logging.h"
 #include "include/cef_parser.h"
 #include "include/cef_request.h"
 #include "include/cef_response.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/safe_engine_ipc.h"
@@ -22,6 +24,10 @@ namespace {
 // SECURITY: taille maximale d'une page téléchargée pour la vue sûre.
 constexpr size_t kMaxPageSize = safe_ipc::kMaxBinaryToEngine;
 constexpr int kMaxRedirects = 5;
+// Mode lecture : attente maximale de la copie, et nombre de copies gardées
+// pour « Page précédente » (5 Mio chacune au maximum).
+constexpr int64_t kSnapshotTimeoutMs = 10'000;
+constexpr size_t kMaxSnapshots = 5;
 constexpr size_t kMaxTitleBytes = 4096;
 constexpr size_t kMaxHrefBytes = 8 * 1024;
 constexpr int kMaxScroll = 10'000'000;
@@ -179,41 +185,134 @@ void SafeSession::Navigate(const std::string& url) {
   if (!normalized || !observer_) {
     return;
   }
-  if (!history_.empty()) {
-    history_.resize(history_index_ + 1);  // oublie les pages « suivantes »
-  }
-  history_.push_back(*normalized);
-  history_index_ = history_.size() - 1;
+  AddToHistory(*normalized);
   StartFetch(*normalized, 0);
 }
 
 void SafeSession::Reload() {
   if (!history_.empty()) {
-    StartFetch(history_[history_index_], 0);
+    StartFetch(history_[history_index_].url, 0);
   }
 }
 
 void SafeSession::GoBack() {
   if (history_index_ > 0) {
     --history_index_;
-    StartFetch(history_[history_index_], 0);
+    OpenHistoryEntry();
   }
 }
 
 void SafeSession::GoForward() {
   if (history_index_ + 1 < history_.size()) {
     ++history_index_;
-    StartFetch(history_[history_index_], 0);
+    OpenHistoryEntry();
   }
 }
 
-void SafeSession::StartFetch(const std::string& url, int redirects) {
+int SafeSession::BeginSnapshot(const std::string& url) {
   CEF_REQUIRE_UI_THREAD();
+  CancelLoad();
+  AddToHistory(url);
+  url_ = url;
+  title_.clear();
+  reader_mode_ = true;
+  snapshot_pending_ = true;
+  SetStatus(SafeStatus::kLoading, "Copie de la page…");
+  CefPostDelayedTask(TID_UI,
+                     base::BindOnce(&SafeSession::OnSnapshotTimeout,
+                                    CefRefPtr<SafeSession>(this), load_id_),
+                     kSnapshotTimeoutMs);
+  return load_id_;
+}
+
+void SafeSession::OnSnapshotDone(const std::string& url, const DomSnapshot& snapshot) {
+  CEF_REQUIRE_UI_THREAD();
+  // SECURITY: seule la copie demandée, et encore attendue, est acceptée : une
+  // page ne peut pas remplacer d'elle-même le contenu de la vue sûre.
+  if (!observer_ || !snapshot_pending_ || snapshot.id != load_id_) {
+    return;
+  }
+  snapshot_pending_ = false;
+  if (snapshot.status == SnapshotStatus::kTooLarge) {
+    SetStatus(SafeStatus::kError, "Page trop grande pour le mode lecture.");
+    return;
+  }
+  if (snapshot.status != SnapshotStatus::kOk || !IsAllowedWebUrl(url)) {
+    SetStatus(SafeStatus::kError, "Cette page ne peut pas être copiée pour le mode lecture.");
+    return;
+  }
+  // La vue normale a pu changer de page entre la demande et la copie : c'est
+  // l'adresse de la page réellement copiée qui compte.
+  url_ = url;
+  const auto html = std::make_shared<const std::string>(snapshot.html);
+  history_[history_index_] = {url, html};
+  ForgetOldSnapshots();
+  ShowPage(*html, true);
+}
+
+void SafeSession::OnSnapshotTimeout(int load_id) {
+  if (snapshot_pending_ && load_id == load_id_) {
+    snapshot_pending_ = false;  // une réponse tardive sera ignorée
+    SetStatus(SafeStatus::kError, "La page ne répond pas : copie impossible.");
+  }
+}
+
+// Nouvelle page dans l'historique : les pages « suivantes » sont oubliées. La
+// même adresse que la page actuelle n'est pas ajoutée une deuxième fois.
+void SafeSession::AddToHistory(const std::string& url) {
+  if (!history_.empty()) {
+    if (history_[history_index_].url == url) {
+      return;
+    }
+    history_.resize(history_index_ + 1);
+  }
+  history_.push_back({url, nullptr});
+  history_index_ = history_.size() - 1;
+}
+
+// Affiche la page actuelle de l'historique : sa copie si on l'a gardée, sinon
+// un nouveau téléchargement (mode sûr).
+void SafeSession::OpenHistoryEntry() {
+  const HistoryEntry entry = history_[history_index_];
+  if (!entry.snapshot) {
+    StartFetch(entry.url, 0);
+    return;
+  }
+  CancelLoad();
+  url_ = entry.url;
+  title_.clear();
+  reader_mode_ = true;
+  SetStatus(SafeStatus::kLoading, "Chargement de la copie…");
+  ShowPage(*entry.snapshot, true);
+}
+
+// Ne garde que les copies les plus récentes (mémoire limitée).
+void SafeSession::ForgetOldSnapshots() {
+  size_t kept = 0;
+  for (auto entry = history_.rbegin(); entry != history_.rend(); ++entry) {
+    if (entry->snapshot && ++kept > kMaxSnapshots) {
+      entry->snapshot = nullptr;
+    }
+  }
+}
+
+// Abandonne le chargement en cours, s'il y en a un.
+void SafeSession::CancelLoad() {
   if (request_) {
     request_->Cancel();
     request_ = nullptr;
   }
-  ++fetch_id_;
+  ++load_id_;
+  snapshot_pending_ = false;
+}
+
+void SafeSession::StartFetch(const std::string& url, int redirects) {
+  CEF_REQUIRE_UI_THREAD();
+  CancelLoad();
+  reader_mode_ = false;
+  if (!history_.empty()) {
+    history_[history_index_].snapshot = nullptr;  // page maintenant en mode sûr
+  }
   fetch_url_ = url;
   fetch_redirects_ = redirects;
   url_ = url;
@@ -226,12 +325,12 @@ void SafeSession::StartFetch(const std::string& url, int redirects) {
   request->SetURL(url);
   request->SetMethod("GET");
   request->SetFlags(UR_FLAG_DISABLE_CACHE | UR_FLAG_STOP_ON_REDIRECT);
-  request_ = CefURLRequest::Create(request, new SafeFetcher(this, fetch_id_), nullptr);
+  request_ = CefURLRequest::Create(request, new SafeFetcher(this, load_id_), nullptr);
 }
 
 void SafeSession::OnFetchDone(int fetch_id, const FetchResult& result) {
   CEF_REQUIRE_UI_THREAD();
-  if (fetch_id != fetch_id_ || !observer_) {
+  if (fetch_id != load_id_ || !observer_) {
     return;  // ancien téléchargement (annulé ou remplacé)
   }
   request_ = nullptr;
@@ -246,7 +345,7 @@ void SafeSession::OnFetchDone(int fetch_id, const FetchResult& result) {
       return;
     }
     if (!history_.empty()) {
-      history_[history_index_] = resolved.ToString();
+      history_[history_index_].url = resolved.ToString();
     }
     StartFetch(resolved.ToString(), fetch_redirects_ + 1);
     return;
@@ -260,9 +359,9 @@ void SafeSession::OnFetchDone(int fetch_id, const FetchResult& result) {
     return;
   }
   if (result.mime_type == "text/html" || result.mime_type == "application/xhtml+xml") {
-    ShowPage(result.body);
+    ShowPage(result.body, false);
   } else if (result.mime_type == "text/plain") {
-    ShowPage("<pre>" + EscapeHtml(result.body) + "</pre>");
+    ShowPage("<pre>" + EscapeHtml(result.body) + "</pre>", false);
   } else {
     // Le type vient du serveur : affiché en texte brut uniquement.
     SetStatus(SafeStatus::kError, "Ce type de contenu ne s'affiche pas en vue sûre : " +
@@ -288,7 +387,7 @@ bool SafeSession::EnsureEngine() {
   return true;
 }
 
-void SafeSession::ShowPage(const std::string& html) {
+void SafeSession::ShowPage(const std::string& html, bool snapshot) {
   if (!EnsureEngine()) {
     return;
   }
@@ -297,9 +396,9 @@ void SafeSession::ShowPage(const std::string& html) {
   scroll_y_ = 0;
   document_height_ = 0;
   ++loads_pending_;
-  // snapshot : false = page retéléchargée (mode sûr). Le mode lecture
-  // (étape 6) enverra true.
-  engine_->Send(R"({"type":"load","snapshot":false})", html);
+  engine_->Send(snapshot ? R"({"type":"load","snapshot":true})"
+                         : R"({"type":"load","snapshot":false})",
+                html);
 }
 
 void SafeSession::SetViewport(int width, int height, int scale) {
@@ -471,11 +570,7 @@ void SafeSession::Notify() {
 void SafeSession::Shutdown() {
   CEF_REQUIRE_UI_THREAD();
   observer_ = nullptr;
-  ++fetch_id_;
-  if (request_) {
-    request_->Cancel();
-    request_ = nullptr;
-  }
+  CancelLoad();
   if (engine_) {
     engine_->Stop();
     engine_ = nullptr;

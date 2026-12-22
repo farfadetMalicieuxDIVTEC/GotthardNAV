@@ -6,6 +6,7 @@
 
 #include "include/cef_urlrequest.h"
 
+#include "core/dom_snapshot.h"
 #include "core/safe_engine_host.h"
 
 namespace gotthard {
@@ -35,19 +36,29 @@ struct FetchResult {
   std::string body;
 };
 
-// La vue sûre d'un onglet : télécharge la page (sans cookies ni session),
-// la fait afficher par son propre safe-engine (processus sandboxé), et
-// garde la dernière image, la position de défilement et l'historique.
+// La vue sûre d'un onglet. La page vient soit d'un téléchargement sans
+// cookies ni session (mode sûr), soit d'une copie de la vue normale (mode
+// lecture, voir docs/0004-mode-lecture.md). Elle est affichée par un
+// safe-engine propre à l'onglet (processus sandboxé). Garde la dernière image,
+// la position de défilement et l'historique.
 // Toutes les méthodes s'appellent sur le thread UI.
 class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
  public:
   SafeSession(int tab_id, SafeSessionObserver* observer);
 
-  // Navigation (l'adresse est revérifiée : http/https uniquement).
+  // Navigation (l'adresse est revérifiée : http/https uniquement). La page
+  // est téléchargée, en mode sûr.
   void Navigate(const std::string& url);
   void Reload();
+  // Retrouve la copie si la page était en mode lecture.
   void GoBack();
   void GoForward();
+
+  // Mode lecture : attend la copie de cette page de la vue normale. Retourne
+  // le numéro à donner à RequestDomSnapshot().
+  int BeginSnapshot(const std::string& url);
+  // La copie est arrivée. `url` : adresse de la page copiée, connue du core.
+  void OnSnapshotDone(const std::string& url, const DomSnapshot& snapshot);
 
   // Zone d'affichage : pixels réels et échelle (100 = 1 pixel par pixel CSS).
   void SetViewport(int width, int height, int scale);
@@ -58,6 +69,8 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   void Shutdown();
 
   const std::string& url() const { return url_; }
+  // true : mode lecture (copie), false : mode sûr (page téléchargée).
+  bool reader_mode() const { return reader_mode_; }
   const std::string& title() const { return title_; }
   SafeStatus status() const { return status_; }
   const std::string& message() const { return message_; }
@@ -75,8 +88,19 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   void OnFetchDone(int fetch_id, const FetchResult& result);
 
  private:
+  struct HistoryEntry {
+    std::string url;
+    // Copie du mode lecture. nullptr : la page est (re)téléchargée.
+    std::shared_ptr<const std::string> snapshot;
+  };
+
+  void AddToHistory(const std::string& url);
+  void OpenHistoryEntry();
+  void ForgetOldSnapshots();
+  void CancelLoad();
   void StartFetch(const std::string& url, int redirects);
-  void ShowPage(const std::string& html);
+  void OnSnapshotTimeout(int load_id);
+  void ShowPage(const std::string& html, bool snapshot);
   bool EnsureEngine();
   void RequestRender();
   void SetStatus(SafeStatus status, const std::string& message);
@@ -88,19 +112,21 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   CefRefPtr<SafeEngineHost> engine_;
 
   // Navigation.
-  std::vector<std::string> history_;
+  std::vector<HistoryEntry> history_;
   size_t history_index_ = 0;
   std::string url_;
+  bool reader_mode_ = false;
   std::string page_url_;  // Adresse de la page affichée (base des liens).
   std::string title_;
   SafeStatus status_ = SafeStatus::kIdle;
   std::string message_;
 
-  // Téléchargement en cours.
+  // Chargement en cours : téléchargement (mode sûr) ou copie (mode lecture).
+  int load_id_ = 0;  // Change à chaque chargement : les anciens sont ignorés.
   CefRefPtr<CefURLRequest> request_;
-  int fetch_id_ = 0;
   std::string fetch_url_;
   int fetch_redirects_ = 0;
+  bool snapshot_pending_ = false;  // Copie demandée, pas encore reçue.
 
   // Rendu.
   int loads_pending_ = 0;       // "load" envoyés sans "loaded" reçu.

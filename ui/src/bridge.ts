@@ -51,6 +51,7 @@ export type Command =
   | { cmd: "palette_close" }     // Échap : cache la palette, focus sur la page.
   | { cmd: "palette_dismiss" }   // Clic ailleurs : cache la palette seulement.
   | { cmd: "toggle_safe_view" }  // Bouclier : vue normale <-> vue sûre.
+  | { cmd: "open_reader_view" }  // Mode lecture : copie de la page, sans script.
   | { cmd: "quit" }
   // Réservées à la page safe.html (le core refuse ailleurs).
   | { cmd: "safe_viewport"; width: number; height: number; scale: number }

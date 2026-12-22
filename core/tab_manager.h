@@ -7,12 +7,13 @@
 #include "include/cef_client.h"
 #include "include/views/cef_browser_view.h"
 
+#include "core/dom_snapshot.h"
 #include "core/safe_session.h"
 
 namespace gotthard {
 
 // Un onglet : une vue Blink, et une vue sûre (safe-engine) créée à la
-// première bascule avec le bouton bouclier.
+// première bascule (bouton bouclier ou mode lecture).
 struct Tab {
   int id = 0;                          // Identifiant gotthard (1, 2, 3, ...).
   int browser_id = 0;                  // Identifiant CEF, connu après création.
@@ -68,12 +69,16 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   void ActivateTab(int tab_id);
   void ActivateNextTab(bool forward);
   void LoadInActiveTab(const std::string& url);
+  // En mode lecture : refait une copie de la page de la vue normale.
   void ReloadActiveTab();
   void GoBackInActiveTab();
   void GoForwardInActiveTab();
-  // Bascule l'onglet actif entre vue normale et vue sûre. Retourne un message
-  // d'erreur (texte pour l'utilisateur), ou une chaîne vide.
+  // Bascule l'onglet actif entre vue normale et vue sûre (mode sûr). Retourne
+  // un message d'erreur (texte pour l'utilisateur), ou une chaîne vide.
   std::string ToggleSafeView();
+  // Mode lecture : affiche dans la vue sûre une copie, sans script, de la page
+  // de la vue normale. Même valeur de retour.
+  std::string OpenReaderView();
   // Vue sûre de l'onglet actif, si elle est affichée.
   SafeSession* GetActiveSafeSession();
 
@@ -93,6 +98,10 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   void OnBrowserCreated(CefRefPtr<CefBrowser> browser);
   void OnAddressChanged(CefRefPtr<CefBrowser> browser, const std::string& url);
   void OnTitleChanged(CefRefPtr<CefBrowser> browser, const std::string& title);
+  // Copie de la page `url` pour le mode lecture (demandée ou non).
+  void OnSnapshotReceived(CefRefPtr<CefBrowser> browser,
+                          const std::string& url,
+                          const DomSnapshot& snapshot);
   // Retourne la valeur à renvoyer depuis CefLifeSpanHandler::DoClose().
   bool OnDoClose(CefRefPtr<CefBrowser> browser);
   void OnBrowserClosed(CefRefPtr<CefBrowser> browser);
@@ -109,6 +118,8 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   Tab* FindTab(int tab_id);
   Tab* FindTabByBrowser(CefRefPtr<CefBrowser> browser);
   CefRefPtr<CefBrowser> GetActiveBrowser();
+  SafeSession* EnsureSafeSession(Tab& tab);
+  void RequestSnapshot(Tab& tab);
   void RemoveTab(int tab_id);
 
   TabManagerObserver* observer_;  // Mis à nullptr par Shutdown().
