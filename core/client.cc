@@ -61,6 +61,26 @@ void Client::OnTitleChange(CefRefPtr<CefBrowser> browser,
   tab_manager_->OnTitleChanged(browser, title.ToString());
 }
 
+void Client::OnLoadError(CefRefPtr<CefBrowser> browser,
+                         CefRefPtr<CefFrame> frame,
+                         ErrorCode error_code,
+                         const CefString& error_text,
+                         const CefString& failed_url) {
+  CEF_REQUIRE_UI_THREAD();
+  if (!frame->IsMain()) {
+    return;
+  }
+  // CEF n'appelle pas OnAddressChange() quand il affiche une page d'erreur.
+  // SECURITY: on montre l'adresse de la page réellement à l'écran, jamais
+  // failed_url : après un téléchargement ou une navigation annulée, c'est
+  // encore la page précédente.
+  CefRefPtr<CefFrame> main_frame = browser->GetMainFrame();
+  const std::string url = main_frame ? main_frame->GetURL().ToString() : "";
+  if (!url.empty()) {  // vide : cet onglet n'a encore rien affiché
+    tab_manager_->OnAddressChanged(browser, url);
+  }
+}
+
 bool Client::OnBeforePopup(CefRefPtr<CefBrowser> browser,
                            CefRefPtr<CefFrame> frame,
                            int popup_id,

@@ -28,6 +28,7 @@ L'interface du navigateur (onglets, barre d'adresse, palette `Ctrl+K`) doit êtr
 | Vues de l'interface | impossible de quitter `gotthard://ui/`, pas de pop-up, pas de menu contextuel, pas de glisser-déposer | `ui_client.cc` |
 | Pages | CSP stricte (`default-src 'none'`, aucun script en ligne, `connect-src 'none'`), aussi en en-tête HTTP | `*.html`, `ui_resources.cc` |
 | Affichage | texte venant du web inséré avec `textContent` uniquement, jamais `innerHTML` | `ui/src/*.ts` |
+| Barre d'adresse | montre l'adresse de la page réellement à l'écran, y compris une page d'erreur ; après un téléchargement ou une navigation annulée, l'adresse demandée disparaît | `client.cc` (`OnLoadError`), `toolbar.ts` |
 
 Test effectué (étape 3) : une page web servie en local tente `gotthardQuery`, `cefQuery`, `fetch("gotthard://ui/…")`, un `<iframe>` vers l'interface et une navigation vers `gotthard://` : tout est bloqué.
 

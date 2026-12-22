@@ -44,6 +44,7 @@ shield.addEventListener("click", () => {
 });
 
 let shownUrl = "";     // Adresse affichée (pour ne pas écraser la saisie).
+let submitted = false; // Entrée pressée : la saisie laissera place à la vraie adresse.
 let activeTabId = 0;
 
 function tabLabel(tab: TabInfo): string {
@@ -100,6 +101,8 @@ function render(state: UiState): void {
 
   // Barre d'adresse : mise à jour seulement si l'adresse a changé ou si on a
   // changé d'onglet, pour ne pas écraser ce que l'utilisateur tape.
+  // SECURITY: après Entrée aussi, même si la page n'a pas changé (téléchargement
+  // par exemple) : l'adresse demandée ne doit pas rester au-dessus d'un autre site.
   const active = state.tabs.find((tab) => tab.active);
   const safe = active?.safe ?? false;
   shield.classList.toggle("active", safe);
@@ -107,9 +110,10 @@ function render(state: UiState): void {
   const url = active?.url ?? "";
   const tabChanged = (active?.id ?? 0) !== activeTabId;
   activeTabId = active?.id ?? 0;
-  if (tabChanged || url !== shownUrl) {
+  if (tabChanged || submitted || url !== shownUrl) {
     address.value = url;
     shownUrl = url;
+    submitted = false;
     address.placeholder = PLACEHOLDER;
   }
 }
@@ -117,12 +121,14 @@ function render(state: UiState): void {
 address.addEventListener("keydown", (event) => {
   if (event.key === "Enter") {
     event.preventDefault();
+    submitted = true;
     // Le core décide si l'adresse est acceptée (http/https uniquement).
     send({ cmd: "navigate", input: address.value }).then(
       () => {
         address.placeholder = PLACEHOLDER;
       },
       () => {
+        submitted = false;
         address.value = "";
         address.placeholder = REFUSED;
       },
@@ -134,6 +140,7 @@ address.addEventListener("keydown", (event) => {
 });
 
 address.addEventListener("input", () => {
+  submitted = false;
   address.placeholder = PLACEHOLDER;
 });
 

@@ -7,11 +7,12 @@
 namespace gotthard {
 
 // Reçoit les événements des navigateurs (vues Blink) de tous les onglets et
-// les transmet au TabManager : changement d'adresse, de titre, ouverture de
-// pop-up, fermeture, copie de la page (mode lecture).
+// les transmet au TabManager : changement d'adresse, de titre, page d'erreur,
+// ouverture de pop-up, fermeture, copie de la page (mode lecture).
 class Client : public CefClient,
                public CefDisplayHandler,
                public CefLifeSpanHandler,
+               public CefLoadHandler,
                public CefRequestHandler {
  public:
   explicit Client(CefRefPtr<TabManager> tab_manager);
@@ -19,6 +20,7 @@ class Client : public CefClient,
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefFrame> frame,
@@ -38,6 +40,13 @@ class Client : public CefClient,
                        const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser,
                      const CefString& title) override;
+
+  // CefLoadHandler
+  void OnLoadError(CefRefPtr<CefBrowser> browser,
+                   CefRefPtr<CefFrame> frame,
+                   ErrorCode error_code,
+                   const CefString& error_text,
+                   const CefString& failed_url) override;
 
   // CefLifeSpanHandler
   bool OnBeforePopup(CefRefPtr<CefBrowser> browser,
