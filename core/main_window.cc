@@ -3,6 +3,9 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <memory>
+#include <string>
+#include <utility>
 
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_browser_view.h"
@@ -233,6 +236,9 @@ class WindowDelegate : public CefWindowDelegate,
       if (tab.safe_active && tab.safe) {
         ui_client_->bridge()->SendSafeStatus(SafeStatusName(tab.safe->status()),
                                              tab.safe->message());
+        if (!tab.safe->frame()) {
+          ShowSafeFrame(nullptr);  // L'adresse a changé : cache l'ancienne page.
+        }
       }
     }
   }
@@ -256,8 +262,7 @@ class WindowDelegate : public CefWindowDelegate,
 
   void OnSafeFrameReady(const Tab& tab) override {
     if (tab.id == tab_manager_->active_tab_id() && tab.safe_active && tab.safe) {
-      SetSafeFrame(tab.safe->frame());
-      ui_client_->bridge()->SendSafeFrame(tab.safe->frame_sequence());
+      ShowSafeFrame(tab.safe->frame());
     }
   }
 
@@ -338,15 +343,17 @@ class WindowDelegate : public CefWindowDelegate,
     const bool safe = tab.safe_active && tab.safe;
     safe_view_->SetVisible(safe);
     if (!safe) {
-      SetSafeFrame(nullptr);
+      ShowSafeFrame(nullptr);
       return;
     }
-    UiBridge* bridge = ui_client_->bridge();
-    bridge->SendSafeStatus(SafeStatusName(tab.safe->status()), tab.safe->message());
-    SetSafeFrame(tab.safe->frame());
-    if (tab.safe->frame()) {
-      bridge->SendSafeFrame(tab.safe->frame_sequence());
-    }
+    ui_client_->bridge()->SendSafeStatus(SafeStatusName(tab.safe->status()),
+                                         tab.safe->message());
+    ShowSafeFrame(tab.safe->frame());
+  }
+
+  // Montre cette image dans la vue sûre, ou aucune (nullptr).
+  void ShowSafeFrame(std::shared_ptr<const std::string> frame) {
+    ui_client_->bridge()->SendSafeFrame(SetSafeFrame(std::move(frame)));
   }
 
   std::string start_url_;

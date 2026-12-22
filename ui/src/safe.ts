@@ -125,6 +125,13 @@ frame.addEventListener("click", (event) => {
 subscribe("safe", (event) => {
   switch (event.type) {
     case "safe_frame":
+      // SECURITY: 0 = aucune image pour l'adresse affichée. L'ancienne page
+      // est cachée : elle ne doit pas passer pour la nouvelle.
+      if (event.seq === 0) {
+        frame.hidden = true;
+        frame.removeAttribute("src");
+        break;
+      }
       // L'image est servie par le core ; le numéro évite le cache.
       frame.src = `safe-frame.bmp?n=${event.seq}`;
       frame.hidden = false;

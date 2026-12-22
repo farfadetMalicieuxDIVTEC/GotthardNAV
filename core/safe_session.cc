@@ -298,12 +298,12 @@ void SafeSession::ForgetOldSnapshots() {
 
 // Abandonne le chargement en cours, s'il y en a un.
 void SafeSession::CancelLoad() {
+  ++load_id_;  // Avant Cancel(), qui appelle tout de suite OnFetchDone().
+  snapshot_pending_ = false;
   if (request_) {
     request_->Cancel();
     request_ = nullptr;
   }
-  ++load_id_;
-  snapshot_pending_ = false;
 }
 
 void SafeSession::StartFetch(const std::string& url, int redirects) {
@@ -483,7 +483,7 @@ void SafeSession::OnEngineMessage(const std::string& type,
       FailEngine("message invalide du moteur");
       return;
     }
-    if (--loads_pending_ > 0) {
+    if (--loads_pending_ > 0 || page_url_ != url_) {
       return;  // une page plus récente est déjà en route
     }
     page_loaded_ = true;
@@ -514,7 +514,7 @@ void SafeSession::OnEngineMessage(const std::string& type,
       scroll_y_ = scroll_y;
     }
     frame_ = std::make_shared<const std::string>(MakeBmp(width, height, binary));
-    ++frame_sequence_;
+    frame_url_ = page_url_;
     observer_->OnSafeFrameReady(tab_id_);
     if (render_dirty_) {
       render_dirty_ = false;

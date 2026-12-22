@@ -45,8 +45,9 @@ class UiBridge : public CefMessageRouterBrowserSide::Handler {
   // Si la page n'est pas encore prête, il est livré à son abonnement.
   void SendEvent(Page page, const std::string& type);
 
-  // Vue sûre : nouvelle image à afficher (numéro de séquence), et état
-  // ("loading", "ready", "error") avec un message pour l'utilisateur.
+  // Vue sûre : nouvelle image à afficher (numéro donné par SetSafeFrame(), 0 :
+  // cacher l'image), et état ("loading", "ready", "error") avec un message
+  // pour l'utilisateur.
   void SendSafeFrame(int sequence);
   void SendSafeStatus(const std::string& status, const std::string& message);
 

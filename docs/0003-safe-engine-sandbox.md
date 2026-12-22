@@ -32,6 +32,7 @@ Le safe-engine affiche des pages web **hostiles** avec notre propre code de rend
 - **Deux sources de pages** : le téléchargement par le core (mode sûr, ci-dessous) et la copie de la vue normale (mode lecture, voir [0004](0004-mode-lecture.md)).
 - **Téléchargement par le core** avec `CefURLRequest` : sans cookies ni identifiants enregistrés, sans cache, 5 Mio au maximum. Les redirections sont suivies à la main (5 au maximum), chacune revalidée (http/https uniquement). Seuls `text/html`, `application/xhtml+xml` et `text/plain` (affiché tel quel) sont acceptés.
 - **Une seule vue d'affichage** pour la fenêtre : la page interne `gotthard://ui/safe.html`, qui montre l'image de l'onglet actif. Elle transmet au core la taille, le défilement et les clics ; un clic sur un lien renvoie `navigate_request`, que le core résout et revalide avant de charger.
+- **L'image montrée est toujours celle de la page dont l'adresse est affichée** : elle disparaît dès que l'adresse change ou en cas d'erreur, et chaque image a un numéro unique, même entre onglets. Sinon, un site pourrait passer pour un autre pendant un chargement.
 - Le moteur rend la page en pixels réels de l'écran (`scale`), d'où un texte net sur les écrans haute densité.
 - Bascule : bouton bouclier, `Ctrl+Maj+S` ou la palette. Revenir à la vue normale charge dans Blink la page affichée en vue sûre si elle a changé.
 

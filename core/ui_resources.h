@@ -44,6 +44,9 @@ void RemoveUiClient(CefClient* client);
 
 // Image de la vue sûre affichée (fichier BMP), servie à la page safe.html
 // sous gotthard://ui/safe-frame.bmp. nullptr : aucune image.
-void SetSafeFrame(std::shared_ptr<const std::string> bmp);
+// Retourne le numéro à donner à la page (0 : aucune image). Il change à chaque
+// appel, sinon Chromium réutiliserait une image déjà chargée, peut-être celle
+// d'un autre onglet.
+int SetSafeFrame(std::shared_ptr<const std::string> bmp);
 
 }  // namespace gotthard

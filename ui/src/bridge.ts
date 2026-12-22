@@ -32,7 +32,7 @@ export type CoreEvent =
   | { type: "state"; state: UiState }
   | { type: "focus_address" }
   | { type: "palette_open" }
-  | { type: "safe_frame"; seq: number }                         // Nouvelle image prête.
+  | { type: "safe_frame"; seq: number }                         // Nouvelle image (0 : aucune).
   | { type: "safe_status"; status: SafeStatus; message: string }; // État de la vue sûre.
 
 // Commandes envoyées au core (liste blanche, identique côté C++).

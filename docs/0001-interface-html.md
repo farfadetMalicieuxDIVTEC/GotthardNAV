@@ -64,7 +64,7 @@ Toute commande lancée depuis la palette la referme.
                             "searchEngines": [{"id": "duckduckgo", "name": "DuckDuckGo"}]}}
 {"type": "focus_address"}
 {"type": "palette_open"}
-{"type": "safe_frame", "seq": 12}                       // page safe.html : nouvelle image
+{"type": "safe_frame", "seq": 12}                       // page safe.html : nouvelle image (0 : cacher l'image)
 {"type": "safe_status", "status": "loading", "message": ""}  // idle | loading | ready | error
 ```
 

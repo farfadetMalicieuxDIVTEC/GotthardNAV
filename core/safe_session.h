@@ -74,9 +74,12 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   const std::string& title() const { return title_; }
   SafeStatus status() const { return status_; }
   const std::string& message() const { return message_; }
-  // Dernière image (fichier BMP complet), ou nullptr.
-  std::shared_ptr<const std::string> frame() const { return frame_; }
-  int frame_sequence() const { return frame_sequence_; }
+  // Image à montrer (fichier BMP complet), ou nullptr.
+  // SECURITY: jamais celle d'une autre page que celle dont on affiche
+  // l'adresse (page suivante en cours de chargement, erreur...).
+  std::shared_ptr<const std::string> frame() const {
+    return status_ != SafeStatus::kError && frame_url_ == url_ ? frame_ : nullptr;
+  }
 
   // SafeEngineHostDelegate
   void OnEngineMessage(const std::string& type,
@@ -140,8 +143,8 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   bool render_dirty_ = false;
   int requested_width_ = 0;
   int requested_height_ = 0;
-  std::shared_ptr<const std::string> frame_;
-  int frame_sequence_ = 0;
+  std::shared_ptr<const std::string> frame_;  // Dernière image reçue.
+  std::string frame_url_;                     // Adresse de la page dessinée.
 
   IMPLEMENT_REFCOUNTING(SafeSession);
 };

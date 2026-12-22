@@ -186,9 +186,11 @@ void RemoveUiClient(CefClient* client) {
   g_ui_clients.erase(client);
 }
 
-void SetSafeFrame(std::shared_ptr<const std::string> bmp) {
+int SetSafeFrame(std::shared_ptr<const std::string> bmp) {
+  static int last_number = 0;
   std::lock_guard<std::mutex> lock(g_safe_frame_mutex);
   g_safe_frame = std::move(bmp);
+  return g_safe_frame ? ++last_number : 0;
 }
 
 }  // namespace gotthard
