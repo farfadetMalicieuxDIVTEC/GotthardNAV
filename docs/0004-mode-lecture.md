@@ -42,8 +42,14 @@ Un site qui aurait piraté son processus de rendu pourrait sauter le nettoyage. 
 - **Recharger** : refait une copie de la vue normale. Si celle-ci a changé d'adresse entre-temps, la page est retéléchargée en mode sûr.
 - **Page précédente** : retrouve la copie (les 5 dernières sont gardées en mémoire, jamais sur le disque), sinon retélécharge la page en mode sûr.
 
+## Vérification
+
+- `ctest` (test `snapshot_writer`) : nettoyage de la page, échappement, limite de taille.
+- Test complet le 2026-12-22 avec le vrai code du core et CEF 158, mais **sous Linux** et sans la sandbox du moteur : contenu copié, saisies jamais copiées, aucune requête réseau, navigation, page bloquée ou trop grande, fausses réponses d'un processus de rendu piraté. **À refaire à la main sous Windows.**
+
 ## Limites connues
 
+- Copie demandée pendant le chargement : elle est incomplète. « Recharger » la refait.
 - Les feuilles de style externes ne sont pas chargées, comme en mode sûr : des éléments que le site cachait (menus, bandeaux) peuvent apparaître.
 - Le contenu des cadres (`<iframe>`) et des composants à « shadow DOM » n'est pas copié.
 - Un texte en cours d'écriture dans une zone modifiable de la page (`contenteditable`) fait partie de la page : il est copié. Il reste sur l'ordinateur, dans le moteur sans réseau.
