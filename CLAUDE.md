@@ -67,7 +67,7 @@ Chaque onglet contient une vue Blink et une vue Safe. Bascule instantanée dans 
   - *Mode sûr* : le core retélécharge l'URL sans cookies ni session et passe le HTML au safe-engine (qui n'a jamais de réseau).
 - **Safe → Blink** : réaffiche la vue Blink existante, ou la charge si elle n'existe pas (avertissement si le site est suspect).
 - **Vue cachée gelée** (pas de JS, pas de média). Après un délai, libérée de la mémoire ; on garde l'URL et la position de défilement.
-- Implémenté : bouclier et `Ctrl+Maj+S` ouvrent le *mode lecture*, le choix « Lecture | Sûr » apparaît à côté du bouclier (voir [docs/0004-mode-lecture.md](docs/0004-mode-lecture.md)). Reste à l'étape 6 : gel de la vue cachée.
+- Implémenté : bouclier et `Ctrl+Maj+S` ouvrent le *mode lecture*, le choix « Lecture | Sûr » apparaît à côté du bouclier (voir [docs/0004-mode-lecture.md](docs/0004-mode-lecture.md)). La page cachée est alors en pause (voir [docs/0005-vue-cachee.md](docs/0005-vue-cachee.md)). Reste à l'étape 6 : fermeture de la page cachée après 10 minutes.
 
 ### Deux modes de navigation
 
@@ -170,7 +170,7 @@ Statut : ⬜ à faire · 🟨 en cours · ✅ fait
 4. ✅ Recherche depuis la barre d'adresse
 5. ✅ safe-engine jouet (HTML simple + CSS de base) branché par IPC + bouton bouclier
 6. 🟨 Onglet à double vue (mode lecture / mode sûr, gel de la vue cachée)
-   - Fait : mode lecture, choix lecture / sûr avec le bouclier. Reste : gel de la vue cachée.
+   - Fait : mode lecture, choix lecture / sûr avec le bouclier, pause de la page cachée. Reste : sa fermeture après 10 minutes.
 7. ⬜ TrustManager + mode protégé + Blink renforcé
 8. ⬜ Panneau IA latéral (sites de Claude/ChatGPT)
 9. ⬜ IA par API avec clé utilisateur (trousseau système)

@@ -30,6 +30,7 @@ constexpr char kAcceptedTypes[] = "text/html,application/xhtml+xml,text/plain;q=
 // Mode lecture : attente maximale de la copie, et nombre de copies gardées
 // pour « Page précédente » (5 Mio chacune au maximum).
 constexpr int64_t kSnapshotTimeoutMs = 10'000;
+constexpr int64_t kReloadTimeoutMs = 20'000;  // rechargement de la page compris
 constexpr size_t kMaxSnapshots = 5;
 constexpr size_t kMaxTitleBytes = 4096;
 constexpr size_t kMaxHrefBytes = 8 * 1024;
@@ -213,19 +214,21 @@ void SafeSession::GoForward() {
   }
 }
 
-int SafeSession::BeginSnapshot(const std::string& url) {
+int SafeSession::BeginSnapshot(const std::string& url, bool after_reload) {
   CEF_REQUIRE_UI_THREAD();
   CancelLoad();
   AddToHistory(url);
   url_ = url;
-  title_.clear();
+  if (!after_reload) {
+    title_.clear();
+  }
   reader_mode_ = true;
   snapshot_pending_ = true;
-  SetStatus(SafeStatus::kLoading, "Copie de la page…");
+  SetStatus(SafeStatus::kLoading, after_reload ? "Rechargement de la page…" : "Copie de la page…");
   CefPostDelayedTask(TID_UI,
                      base::BindOnce(&SafeSession::OnSnapshotTimeout,
                                     CefRefPtr<SafeSession>(this), load_id_),
-                     kSnapshotTimeoutMs);
+                     after_reload ? kReloadTimeoutMs : kSnapshotTimeoutMs);
   return load_id_;
 }
 
@@ -233,7 +236,7 @@ void SafeSession::OnSnapshotDone(const std::string& url, const DomSnapshot& snap
   CEF_REQUIRE_UI_THREAD();
   // SECURITY: seule la copie demandée, et encore attendue, est acceptée : une
   // page ne peut pas remplacer d'elle-même le contenu de la vue sûre.
-  if (!observer_ || !snapshot_pending_ || snapshot.id != load_id_) {
+  if (!observer_ || !IsWaitingForSnapshot(snapshot.id)) {
     return;
   }
   snapshot_pending_ = false;
@@ -242,7 +245,7 @@ void SafeSession::OnSnapshotDone(const std::string& url, const DomSnapshot& snap
     return;
   }
   if (snapshot.status != SnapshotStatus::kOk || !IsAllowedWebUrl(url)) {
-    SetStatus(SafeStatus::kError, "Cette page ne peut pas être copiée pour le mode lecture.");
+    SetStatus(SafeStatus::kError, "Rien à copier : la page n'a pas pu être chargée.");
     return;
   }
   // La vue normale a pu changer de page entre la demande et la copie : c'est
@@ -255,7 +258,7 @@ void SafeSession::OnSnapshotDone(const std::string& url, const DomSnapshot& snap
 }
 
 void SafeSession::OnSnapshotTimeout(int load_id) {
-  if (snapshot_pending_ && load_id == load_id_) {
+  if (IsWaitingForSnapshot(load_id)) {
     snapshot_pending_ = false;  // une réponse tardive sera ignorée
     SetStatus(SafeStatus::kError, "La page ne répond pas : copie impossible.");
   }

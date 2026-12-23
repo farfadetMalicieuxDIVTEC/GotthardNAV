@@ -28,7 +28,7 @@ Cette fonction donne aussi la page finale, en une ligne. Mais elle envoie tout a
 | Rendu | contenu des champs de formulaire **jamais copié** (mot de passe, carte bancaire…), car certains sites le recopient dans la page | `snapshot_writer.cc`, `dom_snapshot.cc` |
 | Rendu | texte échappé : il ne peut pas redevenir une balise | `snapshot_writer.cc` |
 | Rendu | 5 Mio et 500 000 étapes de lecture au maximum, parcours sans récursion | `dom_snapshot.cc` |
-| Core | réponse acceptée seulement si elle est demandée, attendue (10 s au maximum), du bon format, du cadre principal et ≤ 5 Mio | `dom_snapshot.cc`, `safe_session.cc` |
+| Core | réponse acceptée seulement si elle est demandée, attendue (10 s au maximum, 20 s après « Recharger »), du bon format, du cadre principal et ≤ 5 Mio | `dom_snapshot.cc`, `safe_session.cc` |
 | Core | l'adresse affichée est celle que connaît le core, jamais une adresse donnée par la page | `client.cc` |
 | Moteur | jette encore scripts et `on*`, ne dessine jamais un mot de passe, n'a ni JavaScript, ni réseau, ni fichiers | `safe-engine/` |
 
@@ -40,7 +40,9 @@ Un site qui aurait piraté son processus de rendu pourrait sauter le nettoyage. 
 - **Changer de mode** : « Lecture | Sûr », à côté du bouclier (ou la palette). Ces boutons ne sont affichés qu'en vue sûre : ils indiquent aussi le mode en cours.
 - **Revenir** : bouclier ou `Ctrl+Maj+S`. La vue normale est retrouvée telle quelle, sans rechargement.
 - **Cliquer sur un lien** ou taper une adresse : la page suivante s'ouvre en **mode sûr**. Elle n'est pas dans la vue normale, il n'y a donc rien à copier : « Lecture » est grisé, car l'ouvrir obligerait à lancer d'abord les scripts de cette page. Un lien réservé aux personnes connectées affichera la version publique du site.
-- **Recharger** : refait une copie de la vue normale. Si celle-ci a changé d'adresse entre-temps, la page est retéléchargée en mode sûr.
+- **Recharger** : la page est vraiment rechargée dans la vue normale, sans l'afficher, puis copiée 2 secondes après la fin du chargement (10 secondes au maximum). Deux exceptions :
+  - page obtenue en envoyant un formulaire : elle est seulement recopiée, sinon le formulaire serait envoyé une deuxième fois ;
+  - vue normale passée à une autre adresse entre-temps : la page est retéléchargée en mode sûr.
 - **Page précédente** : retrouve la copie (les 5 dernières sont gardées en mémoire, jamais sur le disque), sinon retélécharge la page en mode sûr.
 
 ## Vérification
@@ -50,8 +52,9 @@ Un site qui aurait piraté son processus de rendu pourrait sauter le nettoyage. 
 
 ## Limites connues
 
-- Copie demandée pendant le chargement : elle est incomplète. « Recharger » la refait.
+- Copie demandée pendant le chargement : elle est incomplète, car la page est aussitôt mise en pause. « Recharger » la refait.
+- « Recharger » charge la page sans l'afficher : ce qu'un site ajoute seulement quand la page est visible peut manquer dans la copie.
 - Les feuilles de style externes ne sont pas chargées, comme en mode sûr : des éléments que le site cachait (menus, bandeaux) peuvent apparaître.
 - Le contenu des cadres (`<iframe>`) et des composants à « shadow DOM » n'est pas copié.
 - Un texte en cours d'écriture dans une zone modifiable de la page (`contenteditable`) fait partie de la page : il est copié. Il reste sur l'ordinateur, dans le moteur sans réseau.
-- Pendant le mode lecture, la vue normale continue de tourner (son, scripts). Le gel de la vue cachée est la suite de l'étape 6.
+- La vue normale est en pause pendant ce temps : voir [0005-vue-cachee.md](0005-vue-cachee.md).

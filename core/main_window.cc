@@ -18,6 +18,7 @@
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/client.h"
+#include "core/page_pauser.h"
 #include "core/tab_manager.h"
 #include "core/ui_bridge.h"
 #include "core/ui_client.h"
@@ -151,6 +152,9 @@ class WindowDelegate : public CefWindowDelegate,
     window->CenterWindow(CefSize(kDefaultWidth, kDefaultHeight));
     window->Show();
 
+    if (CefRefPtr<CefBrowser> toolbar = toolbar_->GetBrowser()) {
+      tab_manager_->SetPagePauser(std::make_unique<PagePauser>(toolbar));
+    }
     tab_manager_->CreateTab(start_url_, true);
   }
 

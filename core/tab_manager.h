@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -8,6 +9,7 @@
 #include "include/views/cef_browser_view.h"
 
 #include "core/dom_snapshot.h"
+#include "core/page_pauser.h"
 #include "core/safe_session.h"
 
 namespace gotthard {
@@ -18,10 +20,13 @@ struct Tab {
   int id = 0;                          // Identifiant gotthard (1, 2, 3, ...).
   int browser_id = 0;                  // Identifiant CEF, connu après création.
   CefRefPtr<CefBrowserView> view;      // Vue Blink de l'onglet.
+  std::string page_id;                 // Page de la vue Blink, pour le PagePauser.
   std::string url;                     // Adresse dans la vue Blink, sans identifiants (vide : nouvel onglet).
   std::string title;                   // Titre dans la vue Blink, peut être vide.
   CefRefPtr<SafeSession> safe;         // Vue sûre, ou nullptr.
   bool safe_active = false;            // true : la vue sûre est affichée.
+  bool paused = false;                 // Page de la vue Blink en pause (vue cachée).
+  int copy_after_load = 0;             // « Recharger » en lecture : copie à demander ensuite.
 
   // Adresse et titre de la vue affichée.
   const std::string& shown_url() const { return safe_active && safe ? safe->url() : url; }
@@ -60,6 +65,8 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   explicit TabManager(TabManagerObserver* observer);
 
   void SetClient(CefRefPtr<CefClient> client);
+  // Sert à mettre en pause les pages cachées. À donner avant le premier onglet.
+  void SetPagePauser(std::unique_ptr<PagePauser> pauser);
 
   // La fenêtre est détruite : on coupe les liens vers elle. L'application
   // quitte dès que tous les navigateurs sont fermés.
@@ -72,7 +79,7 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   void ActivateTab(int tab_id);
   void ActivateNextTab(bool forward);
   void LoadInActiveTab(const std::string& url);
-  // En mode lecture : refait une copie de la page de la vue normale.
+  // En mode lecture : recharge la page de la vue normale, puis la recopie.
   void ReloadActiveTab();
   void GoBackInActiveTab();
   void GoForwardInActiveTab();
@@ -105,6 +112,9 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   void OnBrowserCreated(CefRefPtr<CefBrowser> browser);
   void OnAddressChanged(CefRefPtr<CefBrowser> browser, const std::string& url);
   void OnTitleChanged(CefRefPtr<CefBrowser> browser, const std::string& title);
+  // Nouvelle page, ou nouveau cadre dans la page.
+  void OnDocumentStarted(CefRefPtr<CefBrowser> browser);
+  void OnLoadingChanged(CefRefPtr<CefBrowser> browser, bool loading);
   // Copie de la page `url` pour le mode lecture (demandée ou non).
   void OnSnapshotReceived(CefRefPtr<CefBrowser> browser,
                           const std::string& url,
@@ -128,10 +138,15 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   SafeSession* EnsureSafeSession(Tab& tab);
   void ShowSafeView(Tab& tab);
   void RequestSnapshot(Tab& tab);
+  void ReloadThenCopy(Tab& tab);
+  void CopyReloadedPage(int tab_id, int copy_id, bool even_if_loading);
+  void UpdatePause(Tab& tab);
+  void PauseNewDocument(int tab_id);
   void RemoveTab(int tab_id);
 
   TabManagerObserver* observer_;  // Mis à nullptr par Shutdown().
   CefRefPtr<CefClient> client_;
+  std::unique_ptr<PagePauser> pauser_;
   std::vector<Tab> tabs_;
   int active_id_ = 0;
   int next_id_ = 1;

@@ -55,8 +55,11 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   void GoForward();
 
   // Mode lecture : attend la copie de cette page de la vue normale. Retourne
-  // le numéro à donner à RequestDomSnapshot().
-  int BeginSnapshot(const std::string& url);
+  // le numéro à donner à RequestDomSnapshot(). `after_reload` : la page est
+  // d'abord rechargée, la copie peut arriver plus tard.
+  int BeginSnapshot(const std::string& url, bool after_reload);
+  // true : la copie portant ce numéro est encore attendue.
+  bool IsWaitingForSnapshot(int id) const { return snapshot_pending_ && id == load_id_; }
   // La copie est arrivée. `url` : adresse de la page copiée, connue du core.
   void OnSnapshotDone(const std::string& url, const DomSnapshot& snapshot);
 

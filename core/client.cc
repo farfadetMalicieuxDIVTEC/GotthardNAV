@@ -78,6 +78,21 @@ void Client::OnTitleChange(CefRefPtr<CefBrowser> browser,
   tab_manager_->OnTitleChanged(browser, title.ToString());
 }
 
+void Client::OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
+                                  bool isLoading,
+                                  bool canGoBack,
+                                  bool canGoForward) {
+  CEF_REQUIRE_UI_THREAD();
+  tab_manager_->OnLoadingChanged(browser, isLoading);
+}
+
+void Client::OnLoadStart(CefRefPtr<CefBrowser> browser,
+                         CefRefPtr<CefFrame> frame,
+                         TransitionType transition_type) {
+  CEF_REQUIRE_UI_THREAD();
+  tab_manager_->OnDocumentStarted(browser);
+}
+
 void Client::OnLoadError(CefRefPtr<CefBrowser> browser,
                          CefRefPtr<CefFrame> frame,
                          ErrorCode error_code,

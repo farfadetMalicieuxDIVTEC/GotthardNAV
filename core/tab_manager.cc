@@ -1,8 +1,13 @@
 #include "core/tab_manager.h"
 
 #include <algorithm>
+#include <set>
+#include <utility>
 
+#include "include/base/cef_callback.h"
+#include "include/cef_navigation_entry.h"
 #include "include/views/cef_browser_view_delegate.h"
+#include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/lifetime.h"
@@ -30,6 +35,12 @@ constexpr char kBlankUrl[] = "about:blank";
 constexpr char kWebPagesOnly[] =
     "La vue sûre s'ouvre uniquement sur une page web (http ou https).";
 
+// « Recharger » en mode lecture : la copie est faite un peu après la fin du
+// chargement, car beaucoup de pages se remplissent juste après. Au bout du
+// délai maximal, elle est faite même si la page charge encore.
+constexpr int64_t kCopyDelayMs = 2'000;
+constexpr int64_t kCopyMaxDelayMs = 10'000;
+
 }  // namespace
 
 TabManager::TabManager(TabManagerObserver* observer) : observer_(observer) {}
@@ -38,11 +49,16 @@ void TabManager::SetClient(CefRefPtr<CefClient> client) {
   client_ = client;
 }
 
+void TabManager::SetPagePauser(std::unique_ptr<PagePauser> pauser) {
+  pauser_ = std::move(pauser);
+}
+
 void TabManager::Shutdown() {
   CEF_REQUIRE_UI_THREAD();
   shut_down_ = true;
   observer_ = nullptr;
   client_ = nullptr;  // Casse le cycle Client <-> TabManager.
+  pauser_ = nullptr;
   for (Tab& tab : tabs_) {
     if (tab.safe) {
       tab.safe->Shutdown();  // arrête les moteurs sandboxés
@@ -69,9 +85,14 @@ int TabManager::CreateTab(const std::string& url, bool activate) {
       new BrowserViewDelegate());
   tab.view->SetVisible(false);
 
+  const std::set<std::string> pages_before =
+      pauser_ ? pauser_->ListPages() : std::set<std::string>();
   tabs_.push_back(tab);
   if (observer_) {
     observer_->OnTabCreated(tabs_.back());
+  }
+  if (pauser_) {
+    tabs_.back().page_id = pauser_->FindNewPage(pages_before);
   }
   if (activate || active_id_ == 0) {
     ActivateTab(tab.id);
@@ -169,8 +190,8 @@ void TabManager::ReloadActiveTab() {
     Tab* tab = FindTab(active_id_);
     // Si la vue normale a changé de page entre-temps, plus rien à copier : la
     // page est retéléchargée en mode sûr.
-    if (safe->reader_mode() && safe->url() == tab->url) {
-      RequestSnapshot(*tab);
+    if (safe->reader_mode() && tab->can_read()) {
+      ReloadThenCopy(*tab);
     } else {
       safe->Reload();
     }
@@ -216,10 +237,14 @@ std::string TabManager::ToggleSafeView() {
   // Retour à la vue normale. Si l'utilisateur a changé de page en vue sûre, la
   // vue normale charge cette page.
   tab->safe_active = false;
+  UpdatePause(*tab);
   const std::string safe_url = tab->safe ? tab->safe->url() : std::string();
   CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
   if (browser && !safe_url.empty() && safe_url != tab->url && IsAllowedWebUrl(safe_url)) {
     browser->GetMainFrame()->LoadURL(safe_url);
+  }
+  if (browser) {
+    browser->GetHost()->SetAudioMuted(false);
   }
   // Même ordre que dans ActivateTab().
   CefRefPtr<CefBrowserView> view = tab->view;
@@ -271,10 +296,16 @@ std::string TabManager::OpenSafeView() {
   return std::string();
 }
 
-// Affiche la vue sûre de l'onglet actif à la place de sa vue normale.
+// Affiche la vue sûre de l'onglet actif à la place de sa vue normale, dont la
+// page est mise en pause.
 void TabManager::ShowSafeView(Tab& tab) {
   tab.safe_active = true;
   tab.view->SetVisible(false);
+  if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
+    // Aucun son non plus pendant que la page se recharge (ReloadThenCopy()).
+    browser->GetHost()->SetAudioMuted(true);
+  }
+  UpdatePause(tab);
   if (observer_) {
     observer_->OnViewSwitched(tab);
   }
@@ -291,12 +322,87 @@ SafeSession* TabManager::EnsureSafeSession(Tab& tab) {
   return tab.safe.get();
 }
 
-// Mode lecture : demande une copie de la page de la vue normale. La réponse
-// arrive dans OnSnapshotReceived().
+// Mode lecture : demande une copie de la page de la vue normale (même en
+// pause). La réponse arrive dans OnSnapshotReceived().
 void TabManager::RequestSnapshot(Tab& tab) {
-  const int id = tab.safe->BeginSnapshot(tab.url);
+  const int id = tab.safe->BeginSnapshot(tab.url, false);
   if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
     RequestDomSnapshot(browser->GetMainFrame(), id);
+  }
+}
+
+// « Recharger » en mode lecture : la page de la vue normale est relancée,
+// rechargée, copiée, puis remise en pause.
+void TabManager::ReloadThenCopy(Tab& tab) {
+  CefRefPtr<CefBrowser> browser = tab.view->GetBrowser();
+  CefRefPtr<CefNavigationEntry> entry =
+      browser ? browser->GetHost()->GetVisibleNavigationEntry() : nullptr;
+  // Page obtenue en envoyant un formulaire : la recharger l'enverrait une
+  // deuxième fois. On refait seulement la copie.
+  if (!entry || !entry->IsValid() || entry->HasPostData()) {
+    RequestSnapshot(tab);
+    return;
+  }
+  const int id = tab.safe->BeginSnapshot(tab.url, true);
+  tab.copy_after_load = id;
+  UpdatePause(tab);
+  browser->Reload();
+  CefPostDelayedTask(TID_UI,
+                     base::BindOnce(&TabManager::CopyReloadedPage,
+                                    CefRefPtr<TabManager>(this), tab.id, id, true),
+                     kCopyMaxDelayMs);
+}
+
+void TabManager::OnLoadingChanged(CefRefPtr<CefBrowser> browser, bool loading) {
+  Tab* tab = FindTabByBrowser(browser);
+  if (tab && !loading && tab->copy_after_load != 0) {
+    CefPostDelayedTask(TID_UI,
+                       base::BindOnce(&TabManager::CopyReloadedPage,
+                                      CefRefPtr<TabManager>(this), tab->id,
+                                      tab->copy_after_load, false),
+                       kCopyDelayMs);
+  }
+}
+
+void TabManager::CopyReloadedPage(int tab_id, int copy_id, bool even_if_loading) {
+  Tab* tab = FindTab(tab_id);
+  if (!tab || tab->copy_after_load != copy_id || !tab->safe->IsWaitingForSnapshot(copy_id)) {
+    return;  // copie déjà demandée, ou abandonnée par l'utilisateur
+  }
+  CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
+  if (!browser || (browser->IsLoading() && !even_if_loading)) {
+    return;  // la page charge de nouveau : on reviendra à la fin
+  }
+  tab->copy_after_load = 0;
+  RequestDomSnapshot(browser->GetMainFrame(), copy_id);
+  UpdatePause(*tab);
+}
+
+// La page de la vue normale est en pause tant que la vue sûre est affichée,
+// sauf pendant qu'on la recharge pour la copier.
+void TabManager::UpdatePause(Tab& tab) {
+  const bool reloading = tab.safe && tab.safe->IsWaitingForSnapshot(tab.copy_after_load);
+  const bool pause = tab.safe_active && !reloading;
+  if (pause != tab.paused && pauser_) {
+    tab.paused = pause;
+    pauser_->SetPaused(tab.page_id, pause);
+  }
+}
+
+void TabManager::OnDocumentStarted(CefRefPtr<CefBrowser> browser) {
+  Tab* tab = FindTabByBrowser(browser);
+  if (tab && tab->paused) {
+    // Page ou cadre demandé avant la pause, et arrivé après. On attend que
+    // Chromium ait fini de l'installer.
+    CefPostTask(TID_UI, base::BindOnce(&TabManager::PauseNewDocument,
+                                       CefRefPtr<TabManager>(this), tab->id));
+  }
+}
+
+void TabManager::PauseNewDocument(int tab_id) {
+  Tab* tab = FindTab(tab_id);
+  if (tab && tab->paused && pauser_) {
+    pauser_->SetPaused(tab->page_id, true);
   }
 }
 
@@ -327,7 +433,11 @@ SafeSession* TabManager::GetActiveSafeSession() {
 
 void TabManager::OnSafeSessionChanged(int tab_id) {
   Tab* tab = FindTab(tab_id);
-  if (tab && observer_) {
+  if (!tab) {
+    return;
+  }
+  UpdatePause(*tab);  // la copie n'est peut-être plus attendue
+  if (observer_) {
     observer_->OnTabUpdated(*tab);
   }
 }
