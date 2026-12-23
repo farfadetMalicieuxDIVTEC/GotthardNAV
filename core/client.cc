@@ -9,6 +9,7 @@
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/lifetime.h"
+#include "core/privacy_prefs.h"
 #include "core/ui_resources.h"
 #include "core/url_input.h"
 
@@ -86,6 +87,11 @@ bool Client::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
                           std::tolower(static_cast<unsigned char>(b));
                  })) {
     return true;  // true = navigation annulée.
+  }
+  // SECURITY: DNS chiffré, coupé au démarrage : remis dès qu'un onglet ouvre
+  // autre chose que la page vide (adresse saisie, lien ou fichier déposé...).
+  if (url != "about:blank") {
+    EnableSecureDns();
   }
   return false;
 }

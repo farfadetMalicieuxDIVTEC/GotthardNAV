@@ -130,6 +130,8 @@ set(GOTTHARD_SOURCES
   core/main_window.h
   core/paths.cc
   core/paths.h
+  core/privacy_prefs.cc
+  core/privacy_prefs.h
   core/safe_engine_host.cc
   core/safe_engine_host.h
   core/safe_engine_ipc.cc

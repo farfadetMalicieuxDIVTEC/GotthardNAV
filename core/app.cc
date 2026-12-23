@@ -1,8 +1,11 @@
 #include "core/app.h"
 
+#include <string>
+
 #include "include/wrapper/cef_helpers.h"
 
 #include "core/main_window.h"
+#include "core/privacy_prefs.h"
 #include "core/settings.h"
 #include "core/ui_resources.h"
 #include "core/ui_router.h"
@@ -13,6 +16,14 @@ namespace {
 
 // Page de démarrage : vide, pour ne faire aucun appel réseau au lancement.
 constexpr char kStartUrl[] = "about:blank";
+
+// SECURITY: fonctions de Chromium qui contactent Google d'elles-mêmes. Noms
+// vérifiés avec CEF 158 : un nom inconnu est ignoré sans erreur, donc refaire la
+// mesure à chaque mise à jour de CEF (docs/0005-aucune-connexion-au-demarrage.md).
+constexpr char kDisabledFeatures[] =
+    "NetworkTimeServiceQuerying,"   // heure demandée à Google, en clair
+    "AimEnabled,"                   // vérification du « mode IA » de Google
+    "PreconnectToSearch";           // connexion gardée ouverte vers Google
 
 }  // namespace
 
@@ -37,14 +48,30 @@ void App::OnBeforeCommandLineProcessing(
   command_line->AppendSwitch("disable-component-update");
   command_line->AppendSwitch("disable-domain-reliability");
   command_line->AppendSwitch("no-pings");  // pas de <a ping> (suivi de clics)
+
+  // CEF utilise déjà cette option : on complète sa liste, sans l'écraser.
+  std::string features =
+      command_line->GetSwitchValue("disable-features").ToString();
+  if (!features.empty()) {
+    features += ",";
+  }
+  command_line->AppendSwitchWithValue("disable-features",
+                                      features + kDisabledFeatures);
 }
 
 void App::OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) {
   RegisterUiScheme(registrar);
 }
 
+void App::OnRegisterCustomPreferences(
+    cef_preferences_type_t type,
+    CefRawPtr<CefPreferenceRegistrar> registrar) {
+  RegisterPrivacyDefaults(type, registrar);
+}
+
 void App::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
+  ApplyPrivacyPrefs();
   RegisterUiSchemeHandler();
   LoadSettings();
   MainWindow::Create(kStartUrl);

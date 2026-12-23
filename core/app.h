@@ -28,6 +28,9 @@ class App : public CefApp,
       CefRawPtr<CefSchemeRegistrar> registrar) override;
 
   // CefBrowserProcessHandler
+  void OnRegisterCustomPreferences(
+      cef_preferences_type_t type,
+      CefRawPtr<CefPreferenceRegistrar> registrar) override;
   void OnContextInitialized() override;
 
   // CefRenderProcessHandler
