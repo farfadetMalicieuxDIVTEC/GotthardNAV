@@ -8,9 +8,11 @@ namespace gotthard {
 
 // Reçoit les événements des navigateurs (vues Blink) de tous les onglets et
 // les transmet au TabManager : changement d'adresse, de titre, chargement, page
-// d'erreur, ouverture de pop-up, fermeture, copie de la page (mode lecture).
+// d'erreur ou plantée, saisie au clavier, ouverture de pop-up, fermeture, copie
+// de la page (mode lecture).
 class Client : public CefClient,
                public CefDisplayHandler,
+               public CefInputHandler,
                public CefLifeSpanHandler,
                public CefLoadHandler,
                public CefRequestHandler {
@@ -19,6 +21,7 @@ class Client : public CefClient,
 
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefInputHandler> GetInputHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
@@ -38,6 +41,16 @@ class Client : public CefClient,
                         const CefString& target_url,
                         CefRequestHandler::WindowOpenDisposition target_disposition,
                         bool user_gesture) override;
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
+                                 TerminationStatus status,
+                                 int error_code,
+                                 const CefString& error_string) override;
+
+  // CefInputHandler
+  bool OnPreKeyboardEvent(CefRefPtr<CefBrowser> browser,
+                          const CefKeyboardInputEvent& event,
+                          const CefInputEventContext& context,
+                          bool* is_keyboard_shortcut) override;
 
   // CefDisplayHandler
   void OnAddressChange(CefRefPtr<CefBrowser> browser,

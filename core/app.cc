@@ -4,6 +4,7 @@
 
 #include "core/dom_snapshot.h"
 #include "core/main_window.h"
+#include "core/page_closer.h"
 #include "core/settings.h"
 #include "core/ui_resources.h"
 #include "core/ui_router.h"
@@ -79,8 +80,10 @@ bool App::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                    CefRefPtr<CefFrame> frame,
                                    CefProcessId source_process,
                                    CefRefPtr<CefProcessMessage> message) {
-  // Mode lecture : le core demande une copie de la page de cet onglet.
-  if (HandleDomSnapshotRequest(frame, source_process, message)) {
+  // Demandes du core sur la page de cet onglet : copie pour le mode lecture,
+  // état avant de la fermer.
+  if (HandleDomSnapshotRequest(frame, source_process, message) ||
+      HandlePageStateRequest(frame, source_process, message)) {
     return true;
   }
   return renderer_router_ && renderer_router_->OnProcessMessageReceived(

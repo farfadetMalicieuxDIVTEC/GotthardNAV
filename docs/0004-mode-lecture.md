@@ -38,11 +38,12 @@ Un site qui aurait piraté son processus de rendu pourrait sauter le nettoyage. 
 
 - **Ouvrir** : bouclier, `Ctrl+Maj+S` ou la palette. La lecture s'ouvre en premier : elle est immédiate, sans nouvelle requête au site, et marche aussi sur les pages où on est connecté.
 - **Changer de mode** : « Lecture | Sûr », à côté du bouclier (ou la palette). Ces boutons ne sont affichés qu'en vue sûre : ils indiquent aussi le mode en cours.
-- **Revenir** : bouclier ou `Ctrl+Maj+S`. La vue normale est retrouvée telle quelle, sans rechargement.
+- **Revenir** : bouclier ou `Ctrl+Maj+S`. La vue normale est retrouvée telle quelle, sans rechargement. Après 10 minutes en vue sûre, elle peut avoir été fermée : elle est alors rechargée au même endroit (voir [0005-vue-cachee.md](0005-vue-cachee.md)).
 - **Cliquer sur un lien** ou taper une adresse : la page suivante s'ouvre en **mode sûr**. Elle n'est pas dans la vue normale, il n'y a donc rien à copier : « Lecture » est grisé, car l'ouvrir obligerait à lancer d'abord les scripts de cette page. Un lien réservé aux personnes connectées affichera la version publique du site.
 - **Recharger** : la page est vraiment rechargée dans la vue normale, sans l'afficher, puis copiée 2 secondes après la fin du chargement (10 secondes au maximum). Deux exceptions :
   - page obtenue en envoyant un formulaire : elle est seulement recopiée, sinon le formulaire serait envoyé une deuxième fois ;
   - vue normale passée à une autre adresse entre-temps : la page est retéléchargée en mode sûr.
+- **Passer du mode sûr à la lecture** après la fermeture de la vue normale : la page est rechargée puis copiée, comme avec « Recharger ».
 - **Page précédente** : retrouve la copie (les 5 dernières sont gardées en mémoire, jamais sur le disque), sinon retélécharge la page en mode sûr.
 
 ## Vérification

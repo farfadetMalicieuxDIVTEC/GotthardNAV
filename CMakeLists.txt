@@ -130,6 +130,8 @@ set(GOTTHARD_SOURCES
   core/main_win.cc
   core/main_window.cc
   core/main_window.h
+  core/page_closer.cc
+  core/page_closer.h
   core/page_pauser.cc
   core/page_pauser.h
   core/paths.cc

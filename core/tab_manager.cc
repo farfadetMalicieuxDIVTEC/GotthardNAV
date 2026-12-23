@@ -41,6 +41,19 @@ constexpr char kWebPagesOnly[] =
 constexpr int64_t kCopyDelayMs = 2'000;
 constexpr int64_t kCopyMaxDelayMs = 10'000;
 
+// Une page cachée est fermée après 10 minutes de pause. On lui demande d'abord
+// son état, avec 5 secondes pour répondre : au-delà, elle est bloquée.
+constexpr int64_t kCloseDelayMs = 10 * 60 * 1'000;
+constexpr int64_t kStateDelayMs = 5'000;
+
+// Faux pour une page obtenue en envoyant un formulaire : la recharger
+// l'enverrait une deuxième fois.
+bool CanReload(CefRefPtr<CefBrowser> browser) {
+  CefRefPtr<CefNavigationEntry> entry =
+      browser ? browser->GetHost()->GetVisibleNavigationEntry() : nullptr;
+  return entry && entry->IsValid() && !entry->HasPostData();
+}
+
 }  // namespace
 
 TabManager::TabManager(TabManagerObserver* observer) : observer_(observer) {}
@@ -118,6 +131,7 @@ void TabManager::CloseTab(int tab_id) {
   }
   CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
   if (browser) {
+    CancelClose(*tab);  // voir TryCloseAllTabs()
     // Exécute les gestionnaires "beforeunload" de la page, puis DoClose().
     browser->GetHost()->CloseBrowser(false);
   } else {
@@ -234,16 +248,11 @@ std::string TabManager::ToggleSafeView() {
   if (!tab->safe_active) {
     return OpenReaderView();
   }
-  // Retour à la vue normale. Si l'utilisateur a changé de page en vue sûre, la
-  // vue normale charge cette page.
+  // Retour à la vue normale.
   tab->safe_active = false;
   UpdatePause(*tab);
-  const std::string safe_url = tab->safe ? tab->safe->url() : std::string();
-  CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
-  if (browser && !safe_url.empty() && safe_url != tab->url && IsAllowedWebUrl(safe_url)) {
-    browser->GetMainFrame()->LoadURL(safe_url);
-  }
-  if (browser) {
+  SyncPage(*tab);
+  if (CefRefPtr<CefBrowser> browser = tab->view->GetBrowser()) {
     browser->GetHost()->SetAudioMuted(false);
   }
   // Même ordre que dans ActivateTab().
@@ -271,7 +280,11 @@ std::string TabManager::OpenReaderView() {
       return "Cette page n'est pas ouverte dans la vue normale : rien à copier.";
     }
     EnsureSafeSession(*tab);
-    RequestSnapshot(*tab);
+    if (tab->life == PageLife::kOpen) {
+      RequestSnapshot(*tab);
+    } else {
+      ReloadThenCopy(*tab);
+    }
   }
   ShowSafeView(*tab);
   return std::string();
@@ -329,18 +342,17 @@ void TabManager::RequestSnapshot(Tab& tab) {
   if (CefRefPtr<CefBrowser> browser = tab.view->GetBrowser()) {
     RequestDomSnapshot(browser->GetMainFrame(), id);
   }
+  if (tab.paused) {
+    StartCloseTimer(tab);  // ne pas fermer la page avant sa réponse
+  }
 }
 
 // « Recharger » en mode lecture : la page de la vue normale est relancée,
 // rechargée, copiée, puis remise en pause.
 void TabManager::ReloadThenCopy(Tab& tab) {
   CefRefPtr<CefBrowser> browser = tab.view->GetBrowser();
-  CefRefPtr<CefNavigationEntry> entry =
-      browser ? browser->GetHost()->GetVisibleNavigationEntry() : nullptr;
-  // Page obtenue en envoyant un formulaire : la recharger l'enverrait une
-  // deuxième fois. On refait seulement la copie.
-  if (!entry || !entry->IsValid() || entry->HasPostData()) {
-    RequestSnapshot(tab);
+  if (!CanReload(browser)) {
+    RequestSnapshot(tab);  // on refait seulement la copie
     return;
   }
   const int id = tab.safe->BeginSnapshot(tab.url, true);
@@ -378,6 +390,22 @@ void TabManager::CopyReloadedPage(int tab_id, int copy_id, bool even_if_loading)
   UpdatePause(*tab);
 }
 
+// La vue normale va resservir. Si l'utilisateur a changé de page en vue sûre,
+// elle charge cette page. Si sa page a été fermée, elle la recharge.
+void TabManager::SyncPage(Tab& tab) {
+  CefRefPtr<CefBrowser> browser = tab.view->GetBrowser();
+  if (!browser || tab.life == PageLife::kClosing) {
+    return;  // tout serait perdu avec le processus : voir OnPageGone()
+  }
+  const std::string safe_url = tab.safe ? tab.safe->url() : std::string();
+  if (!safe_url.empty() && safe_url != tab.url && IsAllowedWebUrl(safe_url)) {
+    tab.closed_state = PageState();  // autre page : elle s'ouvre en haut
+    browser->GetMainFrame()->LoadURL(safe_url);
+  } else if (tab.life == PageLife::kClosed) {
+    browser->Reload();
+  }
+}
+
 // La page de la vue normale est en pause tant que la vue sûre est affichée,
 // sauf pendant qu'on la recharge pour la copier.
 void TabManager::UpdatePause(Tab& tab) {
@@ -386,12 +414,117 @@ void TabManager::UpdatePause(Tab& tab) {
   if (pause != tab.paused && pauser_) {
     tab.paused = pause;
     pauser_->SetPaused(tab.page_id, pause);
+    if (pause) {
+      StartCloseTimer(tab);
+    } else {
+      CancelClose(tab);
+    }
   }
 }
 
-void TabManager::OnDocumentStarted(CefRefPtr<CefBrowser> browser) {
+// Page en pause : fermée dans 10 minutes, sauf si CancelClose() est appelée
+// d'ici là. Le compte à rebours précédent est oublié.
+void TabManager::StartCloseTimer(Tab& tab) {
+  CefPostDelayedTask(TID_UI,
+                     base::BindOnce(&TabManager::PrepareClose,
+                                    CefRefPtr<TabManager>(this), tab.id, ++tab.close_id),
+                     kCloseDelayMs);
+}
+
+void TabManager::CancelClose(Tab& tab) {
+  ++tab.close_id;
+}
+
+void TabManager::PrepareClose(int tab_id, int close_id) {
+  Tab* tab = FindTab(tab_id);
+  if (!tab || tab->close_id != close_id) {
+    return;
+  }
+  // La page sera rechargée au retour : on garde celles où cela ferait perdre
+  // ce que l'utilisateur a écrit ou envoyé.
+  CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
+  if (tab->life != PageLife::kOpen || tab->typed || !CanReload(browser)) {
+    return;
+  }
+  RequestPageState(browser, close_id);
+  CefPostDelayedTask(TID_UI,
+                     base::BindOnce(&TabManager::CloseHiddenPage,
+                                    CefRefPtr<TabManager>(this), tab_id, close_id),
+                     kStateDelayMs);
+}
+
+void TabManager::OnPageStateReceived(CefRefPtr<CefBrowser> browser,
+                                     bool main_frame,
+                                     const PageState& state) {
   Tab* tab = FindTabByBrowser(browser);
-  if (tab && tab->paused) {
+  if (!tab || tab->close_id != state.id) {
+    return;
+  }
+  if (state.filled_in) {
+    CancelClose(*tab);  // l'utilisateur perdrait ce qu'il a rempli
+  } else if (main_frame) {
+    tab->closed_state = state;
+  }
+}
+
+void TabManager::CloseHiddenPage(int tab_id, int close_id) {
+  Tab* tab = FindTab(tab_id);
+  if (!tab || tab->close_id != close_id) {
+    return;
+  }
+  std::vector<CefRefPtr<CefBrowser>> other_tabs;
+  for (const Tab& other : tabs_) {
+    CefRefPtr<CefBrowser> browser = other.view->GetBrowser();
+    if (other.id != tab_id && browser) {
+      other_tabs.push_back(browser);
+    }
+  }
+  if (!ClosePage(tab->view->GetBrowser(), other_tabs)) {
+    StartCloseTimer(*tab);  // un autre onglet en a besoin : on réessaiera
+    return;
+  }
+  tab->life = PageLife::kClosing;
+}
+
+void TabManager::OnPageGone(CefRefPtr<CefBrowser> browser) {
+  Tab* tab = FindTabByBrowser(browser);
+  if (!tab) {
+    return;
+  }
+  const bool crashed = tab->life != PageLife::kClosing;
+  tab->life = PageLife::kClosed;
+  if (crashed) {
+    CancelClose(*tab);
+    tab->closed_state = PageState();  // position inconnue
+  } else if (!tab->paused) {
+    SyncPage(*tab);  // l'utilisateur est revenu pendant la fermeture
+  }
+}
+
+void TabManager::OnUserTyped(CefRefPtr<CefBrowser> browser) {
+  if (Tab* tab = FindTabByBrowser(browser)) {
+    tab->typed = true;
+    tab->typed_before = true;
+  }
+}
+
+void TabManager::OnDocumentStarted(CefRefPtr<CefBrowser> browser,
+                                   CefRefPtr<CefFrame> frame,
+                                   bool from_history) {
+  Tab* tab = FindTabByBrowser(browser);
+  if (!tab) {
+    return;
+  }
+  if (frame->IsMain()) {
+    // Chromium remet le texte tapé dans une page précédente ou suivante.
+    tab->typed = from_history && tab->typed_before;
+    if (tab->life == PageLife::kClosed) {
+      RestoreScroll(frame, tab->closed_state);
+    }
+    tab->life = PageLife::kOpen;
+    tab->closed_state = PageState();
+  }
+  if (tab->paused) {
     // Page ou cadre demandé avant la pause, et arrivé après. On attend que
     // Chromium ait fini de l'installer.
     CefPostTask(TID_UI, base::BindOnce(&TabManager::PauseNewDocument,
@@ -459,7 +592,10 @@ bool TabManager::TryCloseAllTabs() {
   CEF_REQUIRE_UI_THREAD();
   closing_window_ = true;
   bool all_ready = true;
-  for (const Tab& tab : tabs_) {
+  for (Tab& tab : tabs_) {
+    // Une question « Quitter le site ? » peut s'afficher. Sa page ne doit plus
+    // être fermée : l'onglet se fermerait sans attendre la réponse.
+    CancelClose(tab);
     CefRefPtr<CefBrowser> browser = tab.view->GetBrowser();
     if (browser && !browser->GetHost()->TryCloseBrowser()) {
       all_ready = false;

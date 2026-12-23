@@ -1,5 +1,7 @@
 #include "core/client.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <cctype>
 #include <optional>
@@ -11,6 +13,7 @@
 
 #include "core/dom_snapshot.h"
 #include "core/lifetime.h"
+#include "core/page_closer.h"
 #include "core/ui_resources.h"
 #include "core/url_input.h"
 
@@ -41,6 +44,35 @@ void OpenLinkInNewTab(CefRefPtr<TabManager> tab_manager,
               base::BindOnce(&OpenInNewTab, tab_manager, url, activate));
 }
 
+// L'utilisateur modifie-t-il le texte d'un champ ? Les raccourcis (Ctrl+Maj+S)
+// et les déplacements ne comptent pas.
+bool IsTyping(const CefKeyboardInputEvent& event,
+              const CefInputEventContext& context) {
+  if (!context.focus_on_editable_field) {
+    return false;
+  }
+  if (event.type == CEF_KEY_EVENT_CHAR) {
+    // Un caractère. Avec Ctrl, c'est un code de contrôle, inférieur à l'espace.
+    return event.text[0] >= u' ' && !event.is_system_key;
+  }
+  if (event.type != CEF_KEY_EVENT_RAWKEYDOWN) {
+    return false;
+  }
+  switch (event.windows_key_code) {
+    case VK_BACK:
+    case VK_DELETE:
+    case VK_INSERT:
+    case VK_PROCESSKEY:  // clavier chinois, japonais...
+    case VK_LWIN:        // Windows+H : dictée, Windows+. : émojis
+    case VK_RWIN:
+      return true;
+    case 'V':
+      return (event.modifiers & EVENTFLAG_CONTROL_DOWN) != 0;  // coller
+    default:
+      return false;
+  }
+}
+
 }  // namespace
 
 Client::Client(CefRefPtr<TabManager> tab_manager) : tab_manager_(tab_manager) {}
@@ -50,17 +82,19 @@ bool Client::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                       CefProcessId source_process,
                                       CefRefPtr<CefProcessMessage> message) {
   CEF_REQUIRE_UI_THREAD();
-  // SECURITY: seul message accepté d'un onglet web : la copie de sa page pour
-  // le mode lecture. Son adresse est celle que connaît le core, jamais une
-  // adresse fournie par la page.
-  const std::optional<DomSnapshot> snapshot =
-      ParseDomSnapshotReply(frame, source_process, message);
-  if (!snapshot) {
-    return false;
+  // SECURITY: seuls messages acceptés d'un onglet web : la copie de sa page pour
+  // le mode lecture, et son état avant de la fermer. L'adresse est celle que
+  // connaît le core, jamais une adresse fournie par la page.
+  if (const auto snapshot = ParseDomSnapshotReply(frame, source_process, message)) {
+    tab_manager_->OnSnapshotReceived(browser, frame->GetURL().ToString(),
+                                     *snapshot);
+    return true;
   }
-  tab_manager_->OnSnapshotReceived(browser, frame->GetURL().ToString(),
-                                   *snapshot);
-  return true;
+  if (const auto state = ParsePageStateReply(frame, source_process, message)) {
+    tab_manager_->OnPageStateReceived(browser, frame->IsMain(), *state);
+    return true;
+  }
+  return false;
 }
 
 void Client::OnAddressChange(CefRefPtr<CefBrowser> browser,
@@ -90,7 +124,8 @@ void Client::OnLoadStart(CefRefPtr<CefBrowser> browser,
                          CefRefPtr<CefFrame> frame,
                          TransitionType transition_type) {
   CEF_REQUIRE_UI_THREAD();
-  tab_manager_->OnDocumentStarted(browser);
+  tab_manager_->OnDocumentStarted(browser, frame,
+                                  (transition_type & TT_FORWARD_BACK_FLAG) != 0);
 }
 
 void Client::OnLoadError(CefRefPtr<CefBrowser> browser,
@@ -168,6 +203,25 @@ bool Client::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
     return true;  // true = navigation annulée.
   }
   return false;
+}
+
+void Client::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
+                                       TerminationStatus status,
+                                       int error_code,
+                                       const CefString& error_string) {
+  CEF_REQUIRE_UI_THREAD();
+  tab_manager_->OnPageGone(browser);
+}
+
+bool Client::OnPreKeyboardEvent(CefRefPtr<CefBrowser> browser,
+                                const CefKeyboardInputEvent& event,
+                                const CefInputEventContext& context,
+                                bool* is_keyboard_shortcut) {
+  CEF_REQUIRE_UI_THREAD();
+  if (IsTyping(event, context)) {
+    tab_manager_->OnUserTyped(browser);
+  }
+  return false;  // false = la page reçoit la touche normalement.
 }
 
 void Client::OnAfterCreated(CefRefPtr<CefBrowser> browser) {

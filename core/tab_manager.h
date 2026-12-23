@@ -9,10 +9,14 @@
 #include "include/views/cef_browser_view.h"
 
 #include "core/dom_snapshot.h"
+#include "core/page_closer.h"
 #include "core/page_pauser.h"
 #include "core/safe_session.h"
 
 namespace gotthard {
+
+// Page de la vue Blink : ouverte, ou fermée pour libérer sa mémoire (ou plantée).
+enum class PageLife { kOpen, kClosing, kClosed };
 
 // Un onglet : une vue Blink, et une vue sûre (safe-engine) créée à la
 // première bascule (bouton bouclier ou mode lecture).
@@ -26,6 +30,11 @@ struct Tab {
   CefRefPtr<SafeSession> safe;         // Vue sûre, ou nullptr.
   bool safe_active = false;            // true : la vue sûre est affichée.
   bool paused = false;                 // Page de la vue Blink en pause (vue cachée).
+  int close_id = 0;                    // Compte à rebours en cours avant sa fermeture.
+  PageLife life = PageLife::kOpen;     // Fermée : à recharger au retour.
+  PageState closed_state;              // État de la page juste avant sa fermeture.
+  bool typed = false;                  // L'utilisateur a écrit dans cette page...
+  bool typed_before = false;           // ... ou dans une autre page de cet onglet.
   int copy_after_load = 0;             // « Recharger » en lecture : copie à demander ensuite.
 
   // Adresse et titre de la vue affichée.
@@ -112,9 +121,20 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   void OnBrowserCreated(CefRefPtr<CefBrowser> browser);
   void OnAddressChanged(CefRefPtr<CefBrowser> browser, const std::string& url);
   void OnTitleChanged(CefRefPtr<CefBrowser> browser, const std::string& title);
-  // Nouvelle page, ou nouveau cadre dans la page.
-  void OnDocumentStarted(CefRefPtr<CefBrowser> browser);
+  // Nouvelle page, ou nouveau cadre dans la page. `from_history` : page
+  // précédente ou suivante.
+  void OnDocumentStarted(CefRefPtr<CefBrowser> browser,
+                         CefRefPtr<CefFrame> frame,
+                         bool from_history);
   void OnLoadingChanged(CefRefPtr<CefBrowser> browser, bool loading);
+  // L'utilisateur écrit dans un champ de la page.
+  void OnUserTyped(CefRefPtr<CefBrowser> browser);
+  // État d'un cadre d'une page à fermer (demandé ou non).
+  void OnPageStateReceived(CefRefPtr<CefBrowser> browser,
+                           bool main_frame,
+                           const PageState& state);
+  // Le processus de la page s'est arrêté : page fermée, ou plantée.
+  void OnPageGone(CefRefPtr<CefBrowser> browser);
   // Copie de la page `url` pour le mode lecture (demandée ou non).
   void OnSnapshotReceived(CefRefPtr<CefBrowser> browser,
                           const std::string& url,
@@ -140,8 +160,13 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   void RequestSnapshot(Tab& tab);
   void ReloadThenCopy(Tab& tab);
   void CopyReloadedPage(int tab_id, int copy_id, bool even_if_loading);
+  void SyncPage(Tab& tab);
   void UpdatePause(Tab& tab);
   void PauseNewDocument(int tab_id);
+  void StartCloseTimer(Tab& tab);
+  void CancelClose(Tab& tab);
+  void PrepareClose(int tab_id, int close_id);
+  void CloseHiddenPage(int tab_id, int close_id);
   void RemoveTab(int tab_id);
 
   TabManagerObserver* observer_;  // Mis à nullptr par Shutdown().
