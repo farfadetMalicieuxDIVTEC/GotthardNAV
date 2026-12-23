@@ -36,9 +36,10 @@ Un site qui aurait piraté son processus de rendu pourrait sauter le nettoyage. 
 
 ## Comportement
 
-- **Ouvrir** : commande « Mode lecture » de la palette, depuis la vue normale. Le bouclier et `Ctrl+Maj+S` ouvrent pour l'instant toujours le mode sûr.
+- **Ouvrir** : bouclier, `Ctrl+Maj+S` ou la palette. La lecture s'ouvre en premier : elle est immédiate, sans nouvelle requête au site, et marche aussi sur les pages où on est connecté.
+- **Changer de mode** : « Lecture | Sûr », à côté du bouclier (ou la palette). Ces boutons ne sont affichés qu'en vue sûre : ils indiquent aussi le mode en cours.
 - **Revenir** : bouclier ou `Ctrl+Maj+S`. La vue normale est retrouvée telle quelle, sans rechargement.
-- **Cliquer sur un lien** ou taper une adresse : la page suivante s'ouvre en **mode sûr**. Elle n'est pas dans la vue normale, il n'y a donc rien à copier. Un lien réservé aux personnes connectées affichera la version publique du site.
+- **Cliquer sur un lien** ou taper une adresse : la page suivante s'ouvre en **mode sûr**. Elle n'est pas dans la vue normale, il n'y a donc rien à copier : « Lecture » est grisé, car l'ouvrir obligerait à lancer d'abord les scripts de cette page. Un lien réservé aux personnes connectées affichera la version publique du site.
 - **Recharger** : refait une copie de la vue normale. Si celle-ci a changé d'adresse entre-temps, la page est retéléchargée en mode sûr.
 - **Page précédente** : retrouve la copie (les 5 dernières sont gardées en mémoire, jamais sur le disque), sinon retélécharge la page en mode sûr.
 

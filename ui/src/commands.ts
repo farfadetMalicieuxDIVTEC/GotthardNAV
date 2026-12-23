@@ -21,18 +21,23 @@ function staticCommands(state: UiState): PaletteItem[] {
     { label: "Onglet suivant", hint: "Ctrl+Tab", command: { cmd: "next_tab" } },
     { label: "Onglet précédent", hint: "Ctrl+Maj+Tab", command: { cmd: "prev_tab" } },
     { label: "Aller à l'adresse", hint: "Ctrl+L", command: { cmd: "focus_address" } },
-    {
-      label: active?.safe ? "Revenir à la vue normale" : "Basculer en vue sûre (sans JavaScript)",
-      hint: "Ctrl+Maj+S",
-      command: { cmd: "toggle_safe_view" },
-    },
   );
-  // Depuis la vue normale d'une page uniquement : c'est elle qui est copiée.
-  if (active && active.url && !active.safe) {
+  // Vue sûre : seulement les actions utiles depuis la vue affichée.
+  if (active?.safe) {
+    items.push({ label: "Revenir à la vue normale", hint: "Ctrl+Maj+S", command: { cmd: "toggle_safe_view" } });
+  }
+  if (active?.url && !active.reader && (!active.safe || active.readable)) {
     items.push({
       label: "Mode lecture (copie de la page, sans JavaScript)",
-      hint: "",
+      hint: active.safe ? "" : "Ctrl+Maj+S",
       command: { cmd: "open_reader_view" },
+    });
+  }
+  if (active?.url && (!active.safe || active.reader)) {
+    items.push({
+      label: "Mode sûr (page retéléchargée sans cookies, sans JavaScript)",
+      hint: "",
+      command: { cmd: "open_safe_view" },
     });
   }
   items.push(

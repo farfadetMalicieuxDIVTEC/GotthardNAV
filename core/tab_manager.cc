@@ -27,6 +27,8 @@ class BrowserViewDelegate : public CefBrowserViewDelegate {
 };
 
 constexpr char kBlankUrl[] = "about:blank";
+constexpr char kWebPagesOnly[] =
+    "La vue sûre s'ouvre uniquement sur une page web (http ou https).";
 
 }  // namespace
 
@@ -203,29 +205,18 @@ std::string TabManager::ToggleSafeView() {
   if (!tab) {
     return "Aucun onglet";
   }
-  if (tab->safe_active) {
-    // Retour à la vue normale. Si l'utilisateur a changé de page en vue sûre,
-    // la vue normale charge cette page.
-    tab->safe_active = false;
-    const std::string safe_url = tab->safe ? tab->safe->url() : std::string();
-    CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
-    if (browser && !safe_url.empty() && safe_url != tab->url && IsAllowedWebUrl(safe_url)) {
-      browser->GetMainFrame()->LoadURL(safe_url);
-    }
-    tab->view->SetVisible(true);
-  } else {
-    if (!IsAllowedWebUrl(tab->url)) {
-      return "La vue sûre s'ouvre uniquement sur une page web (http ou https).";
-    }
-    // Mode sûr : la page est retéléchargée sans cookies ni session, même si
-    // la vue sûre en a déjà une copie (mode lecture).
-    SafeSession* safe = EnsureSafeSession(*tab);
-    if (safe->url() != tab->url || safe->reader_mode()) {
-      safe->Navigate(tab->url);
-    }
-    tab->safe_active = true;
-    tab->view->SetVisible(false);
+  if (!tab->safe_active) {
+    return OpenReaderView();
   }
+  // Retour à la vue normale. Si l'utilisateur a changé de page en vue sûre, la
+  // vue normale charge cette page.
+  tab->safe_active = false;
+  const std::string safe_url = tab->safe ? tab->safe->url() : std::string();
+  CefRefPtr<CefBrowser> browser = tab->view->GetBrowser();
+  if (browser && !safe_url.empty() && safe_url != tab->url && IsAllowedWebUrl(safe_url)) {
+    browser->GetMainFrame()->LoadURL(safe_url);
+  }
+  tab->view->SetVisible(true);
   if (observer_) {
     observer_->OnViewSwitched(*tab);
   }
@@ -238,17 +229,48 @@ std::string TabManager::OpenReaderView() {
   if (!tab) {
     return "Aucun onglet";
   }
-  if (tab->safe_active || !IsAllowedWebUrl(tab->url)) {
-    return "Le mode lecture s'ouvre depuis la vue normale d'une page web (http ou https).";
+  if (!IsAllowedWebUrl(tab->url)) {
+    return kWebPagesOnly;
   }
-  EnsureSafeSession(*tab);
-  RequestSnapshot(*tab);
-  tab->safe_active = true;
-  tab->view->SetVisible(false);
-  if (observer_) {
-    observer_->OnViewSwitched(*tab);
+  if (!tab->safe_active || !tab->safe->reader_mode()) {
+    // SECURITY: page ouverte seulement en mode sûr (lien suivi) : la copier
+    // obligerait à lancer d'abord ses scripts dans la vue normale.
+    if (tab->safe_active && !tab->can_read()) {
+      return "Cette page n'est pas ouverte dans la vue normale : rien à copier.";
+    }
+    EnsureSafeSession(*tab);
+    RequestSnapshot(*tab);
   }
+  ShowSafeView(*tab);
   return std::string();
+}
+
+std::string TabManager::OpenSafeView() {
+  CEF_REQUIRE_UI_THREAD();
+  Tab* tab = FindTab(active_id_);
+  if (!tab) {
+    return "Aucun onglet";
+  }
+  const std::string url = tab->shown_url();
+  if (!IsAllowedWebUrl(url)) {
+    return kWebPagesOnly;
+  }
+  // La page est retéléchargée même si la vue sûre en a une copie (lecture).
+  SafeSession* safe = EnsureSafeSession(*tab);
+  if (safe->url() != url || safe->reader_mode()) {
+    safe->Navigate(url);
+  }
+  ShowSafeView(*tab);
+  return std::string();
+}
+
+// Affiche la vue sûre de l'onglet actif à la place de sa vue normale.
+void TabManager::ShowSafeView(Tab& tab) {
+  tab.safe_active = true;
+  tab.view->SetVisible(false);
+  if (observer_) {
+    observer_->OnViewSwitched(tab);
+  }
 }
 
 // Crée la vue sûre de l'onglet si besoin, à la taille actuelle.

@@ -251,6 +251,42 @@ button {
   fill: currentColor;
 }
 
+/* Choix du mode, à côté du bouclier : visible en vue sûre seulement. */
+.modes {
+  display: flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--hover);
+}
+
+.modes[hidden] {
+  display: none;
+}
+
+.mode {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.mode:hover:enabled {
+  color: var(--fg);
+}
+
+.mode[aria-pressed="true"] {
+  background: var(--bg-raised);
+  color: var(--fg);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.mode:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* ---------- Page de la vue sûre ---------- */
 
 .safe-page {

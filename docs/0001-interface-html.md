@@ -48,8 +48,9 @@ Test effectué (étape 3) : une page web servie en local tente `gotthardQuery`, 
 | `reload`, `back`, `forward` | — | onglet actif |
 | `focus_address` | — | focus sur la barre d'adresse |
 | `palette_close` / `palette_dismiss` | — | cache la palette (avec / sans rendre le focus à la page) |
-| `toggle_safe_view` | — | bouclier : vue normale ⇄ vue sûre de l'onglet actif (refusé hors http/https) |
-| `open_reader_view` | — | mode lecture : copie sans script de la page, affichée dans la vue sûre (refusé hors http/https ou depuis la vue sûre, voir [0004](0004-mode-lecture.md)) |
+| `toggle_safe_view` | — | bouclier : vue normale ⇄ vue sûre de l'onglet actif, ouverte en mode lecture (refusé hors http/https) |
+| `open_reader_view` | — | mode lecture : copie sans script de la page, affichée dans la vue sûre (refusé hors http/https, ou si la vue sûre montre une autre page que la vue normale, voir [0004](0004-mode-lecture.md)) |
+| `open_safe_view` | — | mode sûr : page retéléchargée sans cookies, affichée dans la vue sûre (refusé hors http/https) |
 | `quit` | — | ferme la fenêtre |
 | `safe_viewport` | `width`, `height` : 1–4096, `scale` : 50–400 | **page `safe.html` uniquement** : taille de la vue sûre en pixels réels |
 | `safe_scroll` | `delta` : ±10⁷ | **page `safe.html` uniquement** : défilement |
@@ -62,7 +63,10 @@ Toute commande lancée depuis la palette la referme.
 **Core → interface** (réponses à `subscribe`) :
 
 ```json
-{"type": "state", "state": {"tabs": [{"id": 1, "title": "…", "url": "…", "active": true, "safe": false}],
+{"type": "state", "state": {"tabs": [{"id": 1, "title": "…", "url": "…", "active": true,
+                                      "safe": true,        // vue sûre affichée
+                                      "reader": true,      // … en mode lecture (sinon : mode sûr)
+                                      "readable": true}],  // … et le mode lecture est possible
                             "searchEngine": "duckduckgo",
                             "searchEngines": [{"id": "duckduckgo", "name": "DuckDuckGo"}]}}
 {"type": "focus_address"}

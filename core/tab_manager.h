@@ -26,6 +26,9 @@ struct Tab {
   // Adresse et titre de la vue affichée.
   const std::string& shown_url() const { return safe_active && safe ? safe->url() : url; }
   const std::string& shown_title() const { return safe_active && safe ? safe->title() : title; }
+  // La page de la vue sûre est aussi celle de la vue normale : on peut donc la
+  // copier pour le mode lecture.
+  bool can_read() const { return safe && safe->url() == url; }
 };
 
 // Reçoit les changements d'onglets (implémenté par la fenêtre).
@@ -73,12 +76,16 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   void ReloadActiveTab();
   void GoBackInActiveTab();
   void GoForwardInActiveTab();
-  // Bascule l'onglet actif entre vue normale et vue sûre (mode sûr). Retourne
-  // un message d'erreur (texte pour l'utilisateur), ou une chaîne vide.
+  // Bouclier : bascule l'onglet actif entre vue normale et vue sûre (ouverte en
+  // mode lecture). Retourne un message d'erreur (texte pour l'utilisateur), ou
+  // une chaîne vide.
   std::string ToggleSafeView();
-  // Mode lecture : affiche dans la vue sûre une copie, sans script, de la page
-  // de la vue normale. Même valeur de retour.
+  // Vue sûre en mode lecture : copie, sans script, de la page de la vue
+  // normale. Même valeur de retour.
   std::string OpenReaderView();
+  // Vue sûre en mode sûr : page retéléchargée sans cookies ni session. Même
+  // valeur de retour.
+  std::string OpenSafeView();
   // Vue sûre de l'onglet actif, si elle est affichée.
   SafeSession* GetActiveSafeSession();
 
@@ -119,6 +126,7 @@ class TabManager : public virtual CefBaseRefCounted, public SafeSessionObserver 
   Tab* FindTabByBrowser(CefRefPtr<CefBrowser> browser);
   CefRefPtr<CefBrowser> GetActiveBrowser();
   SafeSession* EnsureSafeSession(Tab& tab);
+  void ShowSafeView(Tab& tab);
   void RequestSnapshot(Tab& tab);
   void RemoveTab(int tab_id);
 

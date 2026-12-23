@@ -76,9 +76,11 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   const std::string& message() const { return message_; }
   // Image à montrer (fichier BMP complet), ou nullptr.
   // SECURITY: jamais celle d'une autre page que celle dont on affiche
-  // l'adresse (page suivante en cours de chargement, erreur...).
+  // l'adresse (page suivante en cours de chargement, erreur...), ni celle de
+  // l'autre mode.
   std::shared_ptr<const std::string> frame() const {
-    return status_ != SafeStatus::kError && frame_url_ == url_ ? frame_ : nullptr;
+    const bool shown = frame_url_ == url_ && frame_reader_ == reader_mode_;
+    return status_ != SafeStatus::kError && shown ? frame_ : nullptr;
   }
 
   // SafeEngineHostDelegate
@@ -119,7 +121,8 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   size_t history_index_ = 0;
   std::string url_;
   bool reader_mode_ = false;
-  std::string page_url_;  // Adresse de la page affichée (base des liens).
+  std::string page_url_;      // Adresse de la page affichée (base des liens).
+  bool page_reader_ = false;  // Page affichée en mode lecture.
   std::string title_;
   SafeStatus status_ = SafeStatus::kIdle;
   std::string message_;
@@ -145,6 +148,7 @@ class SafeSession : public CefBaseRefCounted, public SafeEngineHostDelegate {
   int requested_height_ = 0;
   std::shared_ptr<const std::string> frame_;  // Dernière image reçue.
   std::string frame_url_;                     // Adresse de la page dessinée.
+  bool frame_reader_ = false;                 // Page dessinée en mode lecture.
 
   IMPLEMENT_REFCOUNTING(SafeSession);
 };

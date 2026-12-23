@@ -402,6 +402,7 @@ void SafeSession::ShowPage(const std::string& html, bool snapshot) {
   }
   page_loaded_ = false;
   page_url_ = url_;
+  page_reader_ = snapshot;
   scroll_y_ = 0;
   document_height_ = 0;
   ++loads_pending_;
@@ -492,7 +493,7 @@ void SafeSession::OnEngineMessage(const std::string& type,
       FailEngine("message invalide du moteur");
       return;
     }
-    if (--loads_pending_ > 0 || page_url_ != url_) {
+    if (--loads_pending_ > 0 || page_url_ != url_ || page_reader_ != reader_mode_) {
       return;  // une page plus récente est déjà en route
     }
     page_loaded_ = true;
@@ -524,6 +525,7 @@ void SafeSession::OnEngineMessage(const std::string& type,
     }
     frame_ = std::make_shared<const std::string>(MakeBmp(width, height, binary));
     frame_url_ = page_url_;
+    frame_reader_ = page_reader_;
     observer_->OnSafeFrameReady(tab_id_);
     if (render_dirty_) {
       render_dirty_ = false;

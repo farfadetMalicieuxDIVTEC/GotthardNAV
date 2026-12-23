@@ -227,7 +227,7 @@ std::string UiBridge::Execute(Page page, CefRefPtr<CefDictionaryValue> message) 
   static const std::set<std::string> kSimpleCommands = {
       "new_tab", "next_tab", "prev_tab", "reload", "back", "forward",
       "focus_address", "palette_close", "palette_dismiss", "quit",
-      "toggle_safe_view", "open_reader_view"};
+      "toggle_safe_view", "open_reader_view", "open_safe_view"};
 
   int tab_id = 0;
   std::string input;
@@ -325,11 +325,12 @@ std::string UiBridge::Execute(Page page, CefRefPtr<CefDictionaryValue> message) 
       return "refusée";
     }
     tab_manager_->LoadInActiveTab(*url);
-  } else if (cmd == "toggle_safe_view" || cmd == "open_reader_view") {
+  } else if (cmd == "toggle_safe_view" || cmd == "open_reader_view" ||
+             cmd == "open_safe_view") {
     // Refus (ex. nouvel onglet sans page) : l'interface l'indique.
-    const std::string error = cmd == "toggle_safe_view"
-                                  ? tab_manager_->ToggleSafeView()
-                                  : tab_manager_->OpenReaderView();
+    const std::string error = cmd == "toggle_safe_view" ? tab_manager_->ToggleSafeView()
+                              : cmd == "open_reader_view" ? tab_manager_->OpenReaderView()
+                                                          : tab_manager_->OpenSafeView();
     if (!error.empty()) {
       if (from_palette && delegate_) {
         delegate_->FocusActiveTab();
@@ -443,6 +444,8 @@ std::string UiBridge::StateJson() const {
       item->SetString("url", tab.shown_url());
       item->SetBool("active", tab.id == active_id);
       item->SetBool("safe", tab.safe_active);
+      item->SetBool("reader", tab.safe_active && tab.safe && tab.safe->reader_mode());
+      item->SetBool("readable", tab.can_read());
       tabs->SetDictionary(index++, item);
     }
   }

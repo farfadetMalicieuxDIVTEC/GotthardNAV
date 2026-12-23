@@ -9,7 +9,9 @@ export interface TabInfo {
   title: string;
   url: string;
   active: boolean;
-  safe: boolean;   // true : l'onglet affiche la vue sûre (safe-engine).
+  safe: boolean;      // true : l'onglet affiche la vue sûre (safe-engine).
+  reader: boolean;    // Vue sûre en mode lecture (sinon : mode sûr).
+  readable: boolean;  // Le mode lecture est possible pour la page de la vue sûre.
 }
 
 export interface SearchEngineInfo {
@@ -50,8 +52,9 @@ export type Command =
   | { cmd: "focus_address" }
   | { cmd: "palette_close" }     // Échap : cache la palette, focus sur la page.
   | { cmd: "palette_dismiss" }   // Clic ailleurs : cache la palette seulement.
-  | { cmd: "toggle_safe_view" }  // Bouclier : vue normale <-> vue sûre.
+  | { cmd: "toggle_safe_view" }  // Bouclier : vue normale <-> vue sûre (lecture).
   | { cmd: "open_reader_view" }  // Mode lecture : copie de la page, sans script.
+  | { cmd: "open_safe_view" }    // Mode sûr : page retéléchargée sans cookies.
   | { cmd: "quit" }
   // Réservées à la page safe.html (le core refuse ailleurs).
   | { cmd: "safe_viewport"; width: number; height: number; scale: number }
@@ -101,7 +104,9 @@ function isTabInfo(value: unknown): value is TabInfo {
     typeof tab["title"] === "string" &&
     typeof tab["url"] === "string" &&
     typeof tab["active"] === "boolean" &&
-    typeof tab["safe"] === "boolean"
+    typeof tab["safe"] === "boolean" &&
+    typeof tab["reader"] === "boolean" &&
+    typeof tab["readable"] === "boolean"
   );
 }
 

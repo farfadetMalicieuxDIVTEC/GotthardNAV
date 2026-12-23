@@ -7,6 +7,10 @@ import { send, subscribe, type TabInfo, type UiState } from "./bridge.js";
 const PLACEHOLDER = "Rechercher ou saisir une adresse";
 const REFUSED = "Adresse refusée : ce type d'adresse est bloqué (file:, javascript:, ...)";
 const SAFE_REFUSED = "La vue sûre s'ouvre uniquement sur une page web";
+const SHIELD_OPEN = "Vue sûre : page sans JavaScript (Ctrl+Maj+S)";
+const SHIELD_CLOSE = "Revenir à la vue normale (Ctrl+Maj+S)";
+const READER = "Mode lecture : copie de la page de la vue normale, sans JavaScript";
+const READER_UNAVAILABLE = "Rien à copier : cette page n'est pas ouverte dans la vue normale";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function getElement<T extends HTMLElement>(id: string): T {
@@ -20,6 +24,9 @@ function getElement<T extends HTMLElement>(id: string): T {
 const tabsElement = getElement<HTMLDivElement>("tabs");
 const address = getElement<HTMLInputElement>("address");
 const shield = getElement<HTMLButtonElement>("shield");
+const modes = getElement<HTMLDivElement>("modes");
+const readerMode = getElement<HTMLButtonElement>("mode-reader");
+const safeMode = getElement<HTMLButtonElement>("mode-safe");
 
 // Icône du bouclier, construite élément par élément (pas d'innerHTML).
 function buildShieldIcon(): SVGSVGElement {
@@ -41,6 +48,15 @@ shield.addEventListener("click", () => {
     address.placeholder = SAFE_REFUSED;
     address.focus();
   });
+});
+
+// Choix du mode de la vue sûre. Refus du core : la page vient de changer, l'état
+// qui arrive remettra les boutons à jour.
+readerMode.addEventListener("click", () => {
+  send({ cmd: "open_reader_view" }).catch(() => undefined);
+});
+safeMode.addEventListener("click", () => {
+  send({ cmd: "open_safe_view" }).catch(() => undefined);
 });
 
 let shownUrl = "";     // Adresse affichée (pour ne pas écraser la saisie).
@@ -107,6 +123,13 @@ function render(state: UiState): void {
   const safe = active?.safe ?? false;
   shield.classList.toggle("active", safe);
   shield.setAttribute("aria-pressed", String(safe));
+  shield.title = safe ? SHIELD_CLOSE : SHIELD_OPEN;
+  const reader = active?.reader ?? false;
+  modes.hidden = !safe;
+  readerMode.setAttribute("aria-pressed", String(reader));
+  safeMode.setAttribute("aria-pressed", String(!reader));
+  readerMode.disabled = !reader && !active?.readable;
+  readerMode.title = readerMode.disabled ? READER_UNAVAILABLE : READER;
   const url = active?.url ?? "";
   const tabChanged = (active?.id ?? 0) !== activeTabId;
   activeTabId = active?.id ?? 0;

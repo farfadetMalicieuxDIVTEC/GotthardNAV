@@ -13,8 +13,14 @@
   <div id="tabs" class="tabs" role="tablist" aria-label="Onglets"></div>
   <div class="address-row">
     <button id="shield" class="shield" type="button"
-            title="Vue sûre : page sans JavaScript, sans cookies (Ctrl+Maj+S)"
+            title="Vue sûre : page sans JavaScript (Ctrl+Maj+S)"
             aria-label="Vue sûre" aria-pressed="false"></button>
+    <!-- Affiché en vue sûre seulement. -->
+    <div id="modes" class="modes" role="group" aria-label="Mode de la vue sûre" hidden>
+      <button id="mode-reader" class="mode" type="button" aria-pressed="false">Lecture</button>
+      <button id="mode-safe" class="mode" type="button" aria-pressed="false"
+              title="Mode sûr : page retéléchargée sans cookies, sans JavaScript">Sûr</button>
+    </div>
     <input id="address" class="address" type="text" spellcheck="false" autocomplete="off"
            placeholder="Rechercher ou saisir une adresse" aria-label="Rechercher ou saisir une adresse">
   </div>
