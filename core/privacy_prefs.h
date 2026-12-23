@@ -5,7 +5,7 @@
 namespace gotthard {
 
 // Préférences internes de Chromium imposées par gotthard pour qu'aucun serveur
-// ne soit contacté sans action de l'utilisateur. Mesures et explications :
+// ne soit contacté sans que l'utilisateur le demande. Mesures et explications :
 // docs/0005-aucune-connexion-au-demarrage.md
 
 // Valeurs par défaut. À appeler depuis OnRegisterCustomPreferences().

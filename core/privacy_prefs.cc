@@ -15,6 +15,7 @@ constexpr char kSpellcheckEnabled[] = "browser.enable_spellchecking";
 constexpr char kSpellcheckDictionary[] = "spellcheck.dictionary";
 constexpr char kSpellcheckDictionaries[] = "spellcheck.dictionaries";
 constexpr char kSecureDnsMode[] = "dns_over_https.mode";
+constexpr char kPasswordLeakCheck[] = "profile.password_manager_leak_detection";
 
 CefRefPtr<CefValue> StringValue(const char* text) {
   CefRefPtr<CefValue> value = CefValue::Create();
@@ -53,6 +54,10 @@ void RegisterPrivacyDefaults(cef_preferences_type_t type,
   disabled->SetBool(false);
   SetDefault(registrar, kSpellcheckEnabled, disabled);
   SetDefault(registrar, kSpellcheckDictionary, StringValue(""));
+
+  // SECURITY: à chaque connexion à un compte, Chromium demande à Google si le
+  // mot de passe a fuité (empreinte de l'identifiant + données chiffrées).
+  SetDefault(registrar, kPasswordLeakCheck, disabled);
 }
 
 void ApplyPrivacyPrefs() {

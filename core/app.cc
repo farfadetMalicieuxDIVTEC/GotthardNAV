@@ -23,7 +23,8 @@ constexpr char kStartUrl[] = "about:blank";
 constexpr char kDisabledFeatures[] =
     "NetworkTimeServiceQuerying,"   // heure demandée à Google, en clair
     "AimEnabled,"                   // vérification du « mode IA » de Google
-    "PreconnectToSearch";           // connexion gardée ouverte vers Google
+    "PreconnectToSearch,"           // connexion gardée ouverte vers Google
+    "AutofillServerCommunication";  // empreinte des formulaires des pages
 
 }  // namespace
 
