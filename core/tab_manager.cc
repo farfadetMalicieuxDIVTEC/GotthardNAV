@@ -120,10 +120,15 @@ void TabManager::ActivateTab(int tab_id) {
     previous->view->SetVisible(false);
   }
   active_id_ = tab_id;
-  next->view->SetVisible(!next->safe_active);
+  // Dans cet ordre : l'observateur cache d'abord la vue sûre. Si la vue normale
+  // était déjà visible, le focus passerait au premier champ de la page, qui
+  // remonterait jusqu'à lui.
+  CefRefPtr<CefBrowserView> view = next->view;
+  const bool visible = !next->safe_active;
   if (observer_) {
     observer_->OnActiveTabChanged(previous, *next);
   }
+  view->SetVisible(visible);
 }
 
 void TabManager::ActivateNextTab(bool forward) {
@@ -216,10 +221,12 @@ std::string TabManager::ToggleSafeView() {
   if (browser && !safe_url.empty() && safe_url != tab->url && IsAllowedWebUrl(safe_url)) {
     browser->GetMainFrame()->LoadURL(safe_url);
   }
-  tab->view->SetVisible(true);
+  // Même ordre que dans ActivateTab().
+  CefRefPtr<CefBrowserView> view = tab->view;
   if (observer_) {
     observer_->OnViewSwitched(*tab);
   }
+  view->SetVisible(true);
   return std::string();
 }
 
